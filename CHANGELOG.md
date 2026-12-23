@@ -2,6 +2,40 @@
 
 Every version below is one commit. Each commit message has the full detail, and this file is the map. Test numbers are the full pytest suite at that commit.
 
+## v11: cleaner buttons and new gameplay from popular Mafia/Werewolf bots
+Based on research into Black Werewolf (9M+ games), Mafia Persian, MafiaNightProBot and the mafiagame.io design write-up, plus an audit of every screen's buttons.
+
+**Buttons**
+- Group cards no longer show buttons that only error:
+  - "🌙 End night": the night ends when everyone has decided or the time runs out;
+  - the interrogator's private tools;
+  - verdict buttons during the night.
+- The interrogator's tools (question, hints, "interrogation done") are in their private chat, sent when the interrogation starts. Their private panel shows them with a correct description; before, it said "you have no night action". Verdict buttons appear only in the morning, when they work.
+- Vote candidates and night targets sit two per row instead of one.
+- The in-game panel shows the timer once, under the phase title.
+- The case file groups clues by location, with "matches:" under each clue.
+- Labels: "⚡ Blitz (quick game)"; after choosing a night target: "↩️ you can change it until morning".
+
+**Gameplay**
+- **✋ Ready to vote** (`readyvote`): during discussion, players tap when they're done; tapping again takes it back. When a majority of voters are ready, voting opens at once.
+  - The card shows "✋ 3/5".
+  - Each tap is a pop-up for the tapper only.
+- **🧾 Vote breakdown:** after a vote closes, the announcement shows each candidate's count and abstentions. With open votes it also shows who voted for whom.
+- **🤫 Killer team chat** (`team`): killer-team members message their living teammates through the bot. The button is on the role card and the night panel only when there are teammates; citizens are refused.
+- **Narrator:** each night, morning, discussion and vote opens with one of several lines. The line is chosen per game and day, so it doesn't change while the card updates every second.
+- Pop-ups use Persian digits too.
+
+**Docs and harness**
+- The in-bot rules, RULES.md (vote section and sources) and README (75 endpoints, 424 tests) are updated.
+- The docs checker no longer reads `/data/karagah.db` as a bot command.
+- Probes end the night with the timer, like the real bot, instead of a button players no longer have.
+
+**Validation**
+- 424 tests pass (`tests/test_v11_gameplay.py`: 11 new).
+- Crawler: 109,236 taps across 40 states, 0 dead ends.
+- Agent sweep: 378/378 games finished, 0 findings.
+- Quick QA suite all green.
+
 ## v10: one live card per phase, cleaner group, right-to-left names
 Based on a captured full game: 27 group messages for 2 days, each phase posted twice, every vote posted its own message, and English names flipped lines. Popular Telegram werewolf bots use one message per phase, private actions by DM, and pop-up vote confirmations.
 

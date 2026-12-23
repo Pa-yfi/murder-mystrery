@@ -10,7 +10,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env      # بعد BOT_TOKEN و BOT_USERNAME و ADMIN_IDS را داخلش بگذار
-python -m pytest -q tests   # ۳۷۸ تست سبز
+python -m pytest -q tests   # ۴۲۴ تست سبز
 python run.py               # ربات بالا می‌آید
 ```
 لینوکس/مک: `source .venv/bin/activate` و `cp .env.example .env`.
@@ -28,13 +28,13 @@ python run.py               # ربات بالا می‌آید
 
 ## ساختار
 ```
-run.py → karagah/telegram_app.py → karagah/bot.py (۷۳ اندپوینت)
+run.py → karagah/telegram_app.py → karagah/bot.py (۷۵ اندپوینت)
                                         ├── engine.py  (قواعد + ماشین حالت)
                                         ├── roles.py / cases.py / dialogue.py / models.py
                                         ├── ui.py / menus.py (کیبورد، دکمه‌ی هر فرمان، ایموجی)
                                         └── db.py      (SQLite — پنل ادمین)
 karagah/config.py ← .env
-tests/        ← ۳۷۸ تست سبز (v4 قواعد، v5 سرنخ، v6 صحنه، v7 جریان زنده، v8 QA)
+tests/        ← ۴۲۴ تست سبز (v4 قواعد، v5 سرنخ، v6 صحنه، v7 جریان زنده، v8 QA، v10 کارتِ زنده، v11 گیم‌پلی)
 playtest/     ← بازیکن‌های شبیه‌سازی + گزارش (REPORT.md)
 RULES.md      ← قوانین کامل؛ جدول سناریوها با تست با کد هم‌خوان می‌ماند
 ```
@@ -142,7 +142,7 @@ python -m playtest.qa --only perf,soak
 python runner.py            # فهرست کارها
 python runner.py all        # بررسی محیط + خودآزمایی + تست‌ها
 python runner.py check      # پایتون، وابستگی‌ها، .env، توکن، JobQueue، جدول‌ها
-python runner.py selftest   # ۱۳ ماژول، ۷۱ اندپوینت، سناریوها، یک بازی کامل — بدون شبکه
+python runner.py selftest   # ۱۳ ماژول، ۷۵ اندپوینت، سناریوها، یک بازی کامل — بدون شبکه
 python runner.py demo       # یک بازی کامل را چاپ می‌کند (--players ۸ --case ۳)
 python runner.py buttons    # درخت کامل دکمه‌ها
 python runner.py roles      # ۱۸ نقش و ترکیب‌های هر سناریو

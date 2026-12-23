@@ -88,6 +88,8 @@ def localize(res: Dict) -> Dict:
     out = dict(res)
     if isinstance(out.get("text"), str):
         out["text"] = rtl_lines(rtl_guard(fa_digits(out["text"])))
+    if isinstance(out.get("toast"), str):
+        out["toast"] = rtl_guard(fa_digits(out["toast"]))
     if out.get("keyboard"):
         out["keyboard"] = localize_keyboard(out["keyboard"])
     if out.get("outbox"):

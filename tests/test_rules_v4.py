@@ -479,7 +479,9 @@ def test_role_cards_and_night_results_are_pushed_privately():
     for i in range(2, 8):
         handle("join", CHAT, i, f"P{i}")
     r = handle("startgame", CHAT, 1, arg="5")
-    assert {m["chat"] for m in r["outbox"]} == set(range(1, 8))
+    # کارتِ نقش به پیویِ هر هفت نفر؛ به‌علاوه‌ی اعلامِ شبِ ۱ برای خودِ میز (نسخه ۱۱)
+    assert {m["chat"] for m in r["outbox"]} == set(range(1, 8)) | {CHAT}
+    assert all(m["chat"] != CHAT or "شبِ ۱" in m["text"] for m in r["outbox"])
     g = GAMES[CHAT]
     det = _role(g, "کارآگاه")
     handle("act", CHAT, det.uid, arg=str(_city(g, det).uid))

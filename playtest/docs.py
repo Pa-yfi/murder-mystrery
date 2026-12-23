@@ -57,7 +57,8 @@ def read_all(root: Path = ROOT) -> Rulebook:
         rb.claims["roles"], rb.claims["cases"] = _num(m.group(1)), _num(m.group(2))
     for n, k in re.findall(r"([۰-۹\d]+)ن:\s*([۰-۹\d]+)", txt):
         rb.killers_per_size[_num(n)] = _num(k)
-    rb.commands = sorted(set(re.findall(r"`/([a-z_]+)", txt)))
+    # «`/data/karagah.db`» مسیرِ فایل است نه دستور: بعد از نام نباید / یا . بیاید
+    rb.commands = sorted(set(re.findall(r"`/([a-z_]+)(?![a-z_/.])", txt)))
     rb.folders = sorted(set(re.findall(r"(tests/[a-z_]+)/", txt)))
     return rb
 

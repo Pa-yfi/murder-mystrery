@@ -417,11 +417,12 @@ def _live_panel(game_chat: int, uid: int, private: bool) -> Dict:
     if g.s.phase is Phase.LOBBY:
         return _ok("🎮 *بازیِ جاری — لابی*\n" + ui.lobby_screen(g.s), ui.lobby_kb(game_chat))
     p = g.s.players.get(uid)
-    head = f"🎮 *بازیِ جاری*\n{ui.clock_text(g)}\n{ui.DIV}\n"
     if private and p is not None:
+        head = f"🎮 *بازیِ جاری*\n{ui.clock_text(g)}\n{ui.DIV}\n"
         return _ok(head + ui.personal_panel(g, p), ui.personal_kb(g, p), private=True)
-    return _ok(head + ui.dashboard(g.s, g.remaining(), g.pending_actors(), g.next_step()),
-               ui.live_kb(g.s))
+    title = ui.clock_text(g).split("\n")[0]           # «🌙 شبِ ۱» — زمان را خودِ داشبورد دارد
+    return _ok(f"🎮 *بازیِ جاری* · {title}\n" + ui.dashboard(g.s, g.remaining(), g.pending_actors(),
+                                                             g.next_step()), ui.live_kb(g.s))
 
 
 def h_menu(chat, uid, name, arg):
@@ -545,13 +546,16 @@ def h_startgame(chat, uid, name, arg):
         return res
     db.log_event(chat, uid, "start", g.s.case.title if g.s.case else "")
     for p in g.s.players.values():               # کارت نقش خودکار به پیوی هر نفر (با افکتِ 🔥)
-        _post(p.uid, ui.role_card(p.role, p.knows), ui.role_kb(p), effect="fire")
+        _post(p.uid, ui.role_card(p.role, p.knows), ui.role_kb(p, team=bool(g.teammates(p.uid))), effect="fire")
     res = _ok(ui.case_intro(g.s) + "\n" + ui.DIV +
               "\n🔐 نقش هر کس به پیوی‌اش رفت؛ اگر نرسید «🔐 نقش من» را بزن.",
               ui.kb([[("🔐 نقش من", "myrole"), ("🗂️ پرونده", "board")]]),
               anim=ui.ANIM["night"], announce=True)
     res["pin"] = True            # پرونده بالای گروه سنجاق می‌شود؛ کارتِ شب جدا بعدش می‌آید
     res["no_card"] = True
+    _post(chat, ui.ribbon("🌙", f"شبِ {g.s.day}") + f"\n{ui.narrate('night', chat, g.s.day)}\n"
+                "🤫 نقش‌ها در پیوی تصمیم می‌گیرند؛ صبح وقتی همه تصمیم گرفتند خودش می‌رسد.",
+          ui.kb([[("🌙 اکشن شبانه‌ی من", "act"), ("🔐 نقش من", "myrole")]]))
     return res
 
 
@@ -574,7 +578,7 @@ def h_myrole(chat, uid, name, arg):
     g, p = _player(chat, uid)
     if not p.role:
         return _err("بازی هنوز شروع نشده؛ نقش‌ها پخش نشده‌اند.")
-    return _ok(ui.role_card(p.role, p.knows), ui.role_kb(p), private=True)
+    return _ok(ui.role_card(p.role, p.knows), ui.role_kb(p, team=bool(g.teammates(p.uid))), private=True)
 
 
 # ================= شب / روز =================
@@ -586,8 +590,9 @@ def h_act(chat, uid, name, arg):
     if arg:
         res = g.night_action(uid, int(arg))
         tgt = g.s.players[int(arg)].name
-        out = _ok(f"✅ ثبت شد — هدف: *{tgt}*\n{res}",
-                  ui.action_kb(g.s, p, g.legal_targets(uid), chosen=int(arg)),
+        out = _ok(f"✅ ثبت شد — هدف: *{tgt}*\n{res}\n↩️ تا صبح می‌توانی هدف را عوض کنی (دکمه‌ی دیگری را بزن).",
+                  ui.action_kb(g.s, p, g.legal_targets(uid), chosen=int(arg),
+                               officer=g._officer_on_duty(uid), team=bool(g.teammates(uid))),
                   private=True)
         _dawn_if_all_decided(g, chat)
         return out
@@ -602,14 +607,16 @@ def h_act(chat, uid, name, arg):
     passed = g.passed(uid)
     return _ok(ui.action_panel(g.s, p, chosen, ab, targets if g.s.phase in
                                (Phase.NIGHT, Phase.INTERROGATION) and p.free else None, passed=passed),
-               ui.action_kb(g.s, p, targets, chosen, passed=passed), private=True)
+               ui.action_kb(g.s, p, targets, chosen, passed=passed,
+                            officer=g._officer_on_duty(uid), team=bool(g.teammates(uid))), private=True)
 
 
 def h_pass(chat, uid, name, arg):
     """🙅 امشب کاری نمی‌کنم — شب منتظرِ این نفر نمی‌ماند."""
     g, p = _player(chat, uid)
     msg = g.night_pass(uid)
-    out = _ok(msg, ui.action_kb(g.s, p, g.legal_targets(uid), passed=True), private=True)
+    out = _ok(msg, ui.action_kb(g.s, p, g.legal_targets(uid), passed=True,
+                                officer=g._officer_on_duty(uid), team=bool(g.teammates(uid))), private=True)
     _dawn_if_all_decided(g, chat)
     return out
 
@@ -660,7 +667,8 @@ def _morning(g: Game, r: Dict, since: int = 0) -> Dict:
     if g.s.phase is Phase.JURY:
         extra += (f"\n\n⚖️ *بازجو نمی‌تواند حکم بدهد؛ هیئت منصفه درباره‌ی "
                   f"{g.s.players[g.s.suspect_uid].name} تصمیم می‌گیرد.* تبرئه یا ادامه؟")
-    txt = (ui.ribbon("☀️", f"صبح روز {g.s.day}") + f"{ev_line}\n{ui.DIV}\n⚰️ کشته‌شده: {dead}\n\n"
+    txt = (ui.ribbon("☀️", f"صبح روز {g.s.day}") + f"\n{ui.narrate('morning', g.s.chat_id, g.s.day)}"
+           + f"{ev_line}\n{ui.DIV}\n⚰️ کشته‌شده: {dead}\n\n"
            + ui.clue_block(r.get("clues", [])) + ui.patrol_block(r.get("patrol", []))
            + traces + extra + "\n\n" + ui.status_board(g.s)
            + f"\n➡️ {g.next_step()}")
@@ -678,9 +686,9 @@ def h_dawn(chat, uid, name, arg):
 
 
 def _discussion_open(g: Game) -> Dict:
-    return _ok(ui.ribbon("💬", "گفتگو") + "\nبحث کنید، اتهام بزنید، دفاع کنید.\n"
-               f"➡️ {g.next_step()}",
-               ui.kb([[("🗳️ شروع رای‌گیری", "vote")], [ui.BACK, ui.HOME]]), announce=True)
+    return _ok(ui.ribbon("💬", "گفتگو") + f"\n{ui.narrate('discuss', g.s.chat_id, g.s.day)}\n"
+               "بحث کنید، اتهام بزنید، دفاع کنید. حرفت تمام شد؟ «✋ آماده‌ی رای‌ام» را بزن.",
+               ui.kb([[("✋ آماده‌ی رای‌ام", "readyvote"), ("🗳️ شروع رای‌گیری", "vote")]]), announce=True)
 
 
 def h_discuss(chat, uid, name, arg):
@@ -691,9 +699,38 @@ def h_discuss(chat, uid, name, arg):
 
 
 def _vote_open(g: Game) -> Dict:
-    return _ok(ui.ribbon("🗳️", "رای‌گیری") + "\nچه کسی به بازجویی برود؟\n"
+    return _ok(ui.ribbon("🗳️", "رای‌گیری") + f"\n{ui.narrate('vote', g.s.chat_id, g.s.day)}\nچه کسی به بازجویی برود؟\n"
                "(رای دوباره = عوض کردن رای؛ «⏭️ ممتنع» هم رای حساب می‌شود.)",
                ui.vote_kb(g.s), anim=ui.ANIM["vote"], announce=True)
+
+
+def h_readyvote(chat, uid, name, arg):
+    """✋ آماده‌ی رای‌ام — اکثریت که آماده شد، رای‌گیری همین حالا باز می‌شود (بی‌انتظارِ ۷ دقیقه)."""
+    g, p = _player(chat, uid)
+    r = g.ready_to_vote(uid)
+    if r["opened"]:
+        return _vote_open(g)
+    res = _ok(f"✋ {r['n']}/{r['need']} آماده‌ی رای" + ("" if r["on"] else " (آمادگی‌ات پس گرفته شد)"),
+              ui.dashboard_kb(g.s))
+    res["toast"] = (f"✋ آماده‌ی رای شدی ({r['n']}/{r['need']})" if r["on"]
+                    else f"↩️ آمادگی‌ات پس گرفته شد ({r['n']}/{r['need']})")
+    return res
+
+
+def h_team(chat, uid, name, arg):
+    """🤫 پیام به هم‌تیمی — اعضای تیمِ قاتل از راهِ ربات با هم حرف می‌زنند (مثل چتِ گرگ‌ها)."""
+    g, p = _player(chat, uid)
+    mates = g.teammates(uid)
+    if not mates:
+        raise RuleError("هم‌تیمیِ زنده‌ای نداری که پیامی به او برسد.")
+    if not arg:
+        return _ask_text(chat, uid, "team")
+    text = _clean(arg) or "…"
+    for m in mates:
+        _post(m, f"🤫 *پیامِ هم‌تیمی — {p.name}:*\n«{text}»", ui.kb([[("🤫 جواب به هم‌تیمی", "team")],
+                                                                    [("🌙 اکشن شبانه", "act")]]))
+    return _ok(f"📨 پیامت به {len(mates)} هم‌تیمی رسید. هیچ‌کسِ دیگری آن را نمی‌بیند.",
+               ui.kb([[("🤫 پیامِ دیگر", "team"), ("🌙 اکشن شبانه", "act")]]), private=True)
 
 
 def h_vote(chat, uid, name, arg):
@@ -728,23 +765,30 @@ def _vote_closed(g: Game, who: Optional[int]) -> Dict:
 
 
 def _vote_closed_msg(g: Game, who: Optional[int]) -> Dict:
+    tally = ui.vote_breakdown(g.s)                     # نسخه ۱۱: همه می‌بینند رای‌ها چطور تقسیم شد
+    tally = f"\n{tally}" if tally else ""
     if who is None and g.s.phase is Phase.VOTE:        # تساوی → دور دوم (مرگ ناگهانی)
         names = "، ".join(g.s.players[u].name for u in g.s.tie_leaders)
-        return _ok(f"⚔️ *تساوی!* دور دوم (مرگ ناگهانی) فقط بین: {names}\n"
+        return _ok(f"⚔️ *تساوی!* دور دوم (مرگ ناگهانی) فقط بین: {names}{tally}\n"
                    "دوباره رای بدهید؛ تساوی دوباره یعنی امروز کسی بازداشت نمی‌شود.",
                    ui.vote_kb(g.s), anim=ui.ANIM["vote"], announce=True)
     if who is None:
         if g.s.phase is Phase.END:
-            return _ok(f"🏁 {g.s.win_reason}", ui.kb([[("🏁 پایان و افشای نقش‌ها", "end")]]),
+            return _ok(f"🏁 {g.s.win_reason}{tally}", ui.kb([[("🏁 پایان و افشای نقش‌ها", "end")]]),
                        announce=True)
-        return _ok("🤷 کسی بازداشت نشد. شب فرا می‌رسد.",
-                   ui.kb([[("🌙 پایان شب", "dawn")], [("📋 داشبورد", "dashboard")]]),
-                   anim=ui.ANIM["night"], announce=True)
+        return _ok(ui.ribbon("🌙", f"شبِ {g.s.day}") + f"\n{ui.narrate('night', g.s.chat_id, g.s.day)}\n"
+                   f"🤷 امروز کسی بازداشت نشد.{tally}",
+                   ui.kb([[("🌙 اکشن شبانه‌ی من", "act")]]), anim=ui.ANIM["night"], announce=True)
     p = g.s.players[who]
-    return _ok(ui.ribbon("🔦", "بازجویی") + f"\n*{p.name}* به اتاق بازجویی منتقل شد.\n"
+    off = g.s.officer_uid
+    if off is not None and g._officer_on_duty(off):    # ابزارِ بازجو به پیویِ خودش، نه روی کارتِ گروه
+        _post(off, f"🔦 *{p.name}* در اتاق بازجویی است و امشب کارِ تو با اوست.\n"
+                   "سؤال بپرس (جوابش فقط به تو می‌رسد)، سرنخ‌ها را ببین و وقتی تمام شد "
+                   "«✅ بازجویی تمام شد» را بزن. حکم فردا صبح است.", _officer_tools(g))
+    return _ok(ui.ribbon("🔦", f"شبِ {g.s.day} — بازجویی") + f"\n*{p.name}* به اتاق بازجویی منتقل شد.{tally}\n"
                f"بازجو امشب سؤال می‌پرسد (پرسش به خودِ متهم می‌رسد)؛ حکم فردا صبح صادر می‌شود.\n"
                f"متهم در بازداشت از حمله‌ی شبانه در امان است. بقیه اکشن شبانه‌شان را دارند.",
-               ui.officer_kb(who), anim=ui.ANIM["interrogation"], announce=True)
+               ui.kb([[("🌙 اکشن شبانه‌ی من", "act")]]), anim=ui.ANIM["interrogation"], announce=True)
 
 
 def h_closevote(chat, uid, name, arg):
@@ -766,8 +810,10 @@ def h_hints(chat, uid, name, arg):
 
 def _officer_tools(g: Game) -> Dict:
     sus = g.s.suspect_uid
+    if g.s.phase in (Phase.NIGHT, Phase.INTERROGATION):        # حکم صبح است؛ شب دکمه‌اش فقط خطا می‌داد
+        return ui.kb([[("💬 پرسش بعدی", "ask"), ("🔦 سرنخ‌ها", "hints")],
+                      [("✅ بازجویی تمام شد", "pass")], [ui.HOME]])
     return ui.kb([[("💬 پرسش بعدی", "ask"), ("🔦 سرنخ‌ها", "hints")],
-                  [("✅ بازجویی تمام شد", "pass")],
                   [("🔒 حبس موقت", f"verdict:{sus}:1"), ("🔓 آزادی", f"verdict:{sus}:0")]])
 
 
@@ -1299,7 +1345,7 @@ def h_rolecard(chat, uid, name, arg):             # ایده ۲۷: کارت PNG
     if not p.role:
         raise RuleError("بازی هنوز شروع نشده.")
     path = cards.render_role_card(p.role, p.name)
-    res = _ok(ui.role_card(p.role, p.knows), ui.role_kb(p), private=True)
+    res = _ok(ui.role_card(p.role, p.knows), ui.role_kb(p, team=bool(g.teammates(p.uid))), private=True)
     res["photo"] = path
     return res
 
@@ -1465,6 +1511,8 @@ _ROUTES = {
     "resume": h_resume, "host": h_host, "balance": h_balance,
     # نسخه ۴
     "scenario": h_scenario, "answer": h_answer, "board": h_board,
+    # نسخه ۱۱
+    "readyvote": h_readyvote, "team": h_team,
 }
 
 # دستورهایی که به BotFather معرفی می‌شوند (زیرمجموعه‌ی امن برای منوی دستورها)

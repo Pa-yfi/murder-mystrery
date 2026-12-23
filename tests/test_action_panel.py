@@ -155,11 +155,12 @@ def test_dashboard_pending_tracks_votes():
 
 def test_dashboard_button_matches_phase():
     g = _started()
-    assert "dawn" in _cbs(ui.dashboard_kb(g.s))
+    # نسخه ۱۱: شب را تصمیمِ همه یا مهلت می‌بندد؛ دکمه‌ی «پایان شب» برای بازیکن همیشه خطا می‌داد
+    assert "act" in _cbs(ui.dashboard_kb(g.s)) and "dawn" not in _cbs(ui.dashboard_kb(g.s))
     handle("dawn", 860)
     assert "discuss" in _cbs(ui.dashboard_kb(g.s))
     handle("discuss", 860)
-    assert "vote" in _cbs(ui.dashboard_kb(g.s))
+    assert {"vote", "readyvote"} <= set(_cbs(ui.dashboard_kb(g.s)))
     handle("vote", 860)
     assert "closevote" in _cbs(ui.dashboard_kb(g.s))
 

@@ -898,13 +898,49 @@ class Game:
         if self.awaiting_verdict():
             raise RuleError("اول تکلیف متهم روشن شود: حکم بازجو یا ⚖️ هیئت منصفه.")
         self.s.phase = Phase.DISCUSSION
+        self.s.ready_vote = []
         self._arm()
+
+    def ready_vote_need(self) -> int:
+        """چند «✋ آماده‌ی رای‌ام» تا رای‌گیری خودش باز شود: اکثریتِ کسانی که حق رای دارند."""
+        voters = [p for p in self.s.alive_players() if p.can_vote]
+        return len(voters) // 2 + 1
+
+    def ready_to_vote(self, uid: int) -> Dict:
+        """نسخه ۱۱: هر بازیکن می‌گوید حرفش تمام است (دوباره زدن = پس گرفتن). اکثریت → رای‌گیری همین حالا."""
+        s = self.s
+        if s.phase is not Phase.DISCUSSION:
+            raise RuleError("«آماده‌ی رای» فقط وقتِ گفتگوست.")
+        p = s.players.get(uid)
+        if not p or not p.can_vote:
+            raise RuleError("حق رای نداری.")
+        if uid in s.ready_vote:
+            s.ready_vote.remove(uid)
+            on = False
+        else:
+            s.ready_vote.append(uid)
+            on = True
+        need = self.ready_vote_need()
+        n = len(s.ready_vote)
+        if on and n >= need:
+            s.log.append(f"✋ اکثریت ({n} نفر) آماده‌ی رای بودند؛ رای‌گیری زودتر شروع شد.")
+            self.open_vote()
+            return {"on": on, "n": n, "need": need, "opened": True}
+        return {"on": on, "n": n, "need": need, "opened": False}
+
+    def teammates(self, uid: int) -> List[int]:
+        """هم‌تیمی‌های زنده‌ی یک عضوِ تیمِ قاتل (برای «🤫 پیام به هم‌تیمی»)."""
+        p = self.s.players.get(uid)
+        if not p or p.align is not Align.KILLER or not p.in_game:
+            return []
+        return [q.uid for q in self.s.alive_players() if q.align is Align.KILLER and q.uid != uid]
 
     def open_vote(self) -> None:
         if self.s.phase is not Phase.DISCUSSION:
             raise RuleError("فاز اشتباه است.")
         self.s.phase = Phase.VOTE
         self._arm()
+        self.s.ready_vote = []
         self.s.votes.clear()
         self.s.tie_break = False
         self.s.tie_leaders = []
@@ -935,6 +971,7 @@ class Game:
         s = self.s
         if s.phase is not Phase.VOTE:
             raise RuleError("فاز اشتباه است.")
+        s.last_votes = dict(s.votes)               # برای «🧾 نتیجه‌ی رای‌ها» در اعلامِ بعدی
         real = {v: t for v, t in s.votes.items() if t}
         for v, t in real.items():
             s.vote_history.append((s.day, v, t))   # ایده ۱۶ — یک رای در هر دور، نه هر ویرایش

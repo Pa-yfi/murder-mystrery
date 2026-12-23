@@ -65,20 +65,14 @@ class Scene:
         return a.find(cb_is(f"act:{target.uid}"), ("dm",), 1) is not None
 
     def dawn(self, by: Optional[Agent] = None):
-        """میزبان «پایان شب» را می‌زند؛ اگر هنوز منتظرِ اکشن است، تا پایان مهلت صبر می‌کند."""
-        by = by or self.host
+        """شب را مثلِ ربات واقعی تمام کن: کسی دکمه‌ی «پایان شب» ندارد (نسخه ۱۱)؛ یا آخرین تصمیم صبح را
+        می‌آورد یا مهلت → فرصتِ اضافه → صبح با تیکِ تایمر. پیامِ صبح (کارتِ تازه‌ی گروه) برگردانده می‌شود."""
         m = None
-        for _ in range(3):                  # مهلت → فرصتِ اضافه → صبح (نسخه ۷)
+        for _ in range(3):
             if self.g.s.phase not in (Phase.NIGHT, Phase.INTERROGATION):
-                return m                    # آخرین تصمیم خودش صبح را آورده بود
-            m = by.tap(cb_is("dawn"), ("group",), depth=60)
-            if m is not None and not m.ok and "⏳" in m.text:
-                self.s.tg.clock.advance((self.g.remaining() or 0) + 1)
-                continue
-            if m is not None and "فرصتِ اضافه" in m.text:
-                self.s.tg.clock.advance((self.g.remaining() or 0) + 1)
-                continue
-            return m
+                return m or self.s.tg.last(self.s.group)
+            self.s.tg.clock.advance((self.g.remaining() or 0) + 1)
+            m = self.s.tg.timer_job() or m
         return m
 
     def discuss_and_vote(self):
@@ -280,11 +274,12 @@ def p_stale_verdict(sc: Scene):
     sc.interrogate(x)
     if sc.g.s.suspect_uid != x.uid:
         return False
-    old = next((m for m in reversed(sc.s.tg.inbox(sc.s.group))
-                for b in m.buttons() if b.get("callback_data") == f"ver:{x.uid}:1"), None)
     sc.dawn()
     if sc.g.s.phase is not Phase.MORNING or not sc.g.officer_can_judge():
         return False
+    # دکمه‌ی حکمِ X روی کارتِ صبحِ امروز (نسخه ۱۱: شبِ بازجویی دکمه‌ی حکم در گروه نیست)
+    old = next((m for m in reversed(sc.s.tg.inbox(sc.s.group))
+                for b in m.buttons() if b.get("callback_data") == f"ver:{x.uid}:1"), None)
     sc.verdict(0)                                      # X آزاد شد
     y = sc.citizen(x)
     sc.discuss_and_vote()

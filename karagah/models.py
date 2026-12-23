@@ -161,6 +161,9 @@ class GameState:
     # ── نسخه ۸: نگه‌داری طولانی (soak) ──
     touched: float = 0.0                         # آخرین فعالیت روی این میز
     ended_at: float = 0.0                        # زمانِ پایان (برای پاک‌سازیِ میزهای تمام‌شده)
+    # ── نسخه ۱۱ ──
+    ready_vote: List[int] = field(default_factory=list)      # «✋ آماده‌ی رای‌ام» در گفتگوی امروز
+    last_votes: Dict[int, int] = field(default_factory=dict) # رای‌های آخرین رای‌گیریِ بسته‌شده (رای‌دهنده → هدف، ۰ = ممتنع)
 
     def alive_players(self) -> List[Player]:
         return [p for p in self.players.values() if p.in_game]

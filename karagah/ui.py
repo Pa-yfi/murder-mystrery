@@ -27,7 +27,7 @@ BACK = HOME
 # نسخه ۹: منوی اصلی فقط بیرون از بازی دیده می‌شود (وسط بازی «🏠» پنلِ بازیِ جاری است)؛
 # پس دکمه‌های وسطِ بازی (اکشن شبانه، داشبورد، …) اینجا بن‌بست بودند و حذف شدند.
 MENU = [
-    [("🎮 شروع بازی همین‌جا", "new"), ("⚡ بلیتز", "blitz")],
+    [("🎮 شروع بازی همین‌جا", "new"), ("⚡ بلیتز (بازیِ سریع)", "blitz")],
     [("🎓 آموزش", "tutorial"), ("📖 قوانین", "help")],
     [("🎭 نقش‌ها", "roles"), ("🔗 دعوت دوستان به بازی", "share")],
     [("📊 پروفایل", "profile"), ("🏆 برترین‌ها", "top")],
@@ -121,13 +121,75 @@ def add_to_group_kb() -> Dict:
                                 [{"text": HOME[0], "callback_data": HOME[1]}]]}
 
 
-def role_kb(p) -> Dict:
+# ── نسخه ۱۱: راوی — هر شب و روز یک جمله‌ی تازه (ثابت برای همان فاز، چون کارت هر ثانیه بازسازی می‌شود) ──
+NARRATOR = {
+    "night": [
+        "🌙 چراغ‌های شهر یکی‌یکی خاموش می‌شوند؛ کسی پشتِ پنجره بیدار مانده است.",
+        "🌙 باد درِ باغ را به هم می‌کوبد. امشب هر صدایی می‌تواند آخرین صدا باشد.",
+        "🌙 شهر به خواب می‌رود، ولی نه همه‌ی شهر.",
+        "🌙 مه از رودخانه بالا آمده و ردِ قدم‌ها را می‌پوشاند.",
+        "🌙 ساعتِ برجِ شهر دوازده بار زد؛ از این لحظه هیچ‌کس در امان نیست.",
+        "🌙 گربه‌ای روی دیوار ایستاده و به یک خانه‌ی خاص خیره شده است.",
+    ],
+    "morning": [
+        "🐓 خروس‌ها خبر را زودتر از همه می‌دانند.",
+        "☕ بوی چای در کوچه پیچیده؛ ولی امروز کسی اشتها ندارد.",
+        "📰 روزنامه‌فروش هنوز تیتر امروز را بلند نخوانده است.",
+        "🌤️ آفتاب بالا آمد و سایه‌ها کوتاه‌تر شدند — جز یک سایه.",
+        "🔔 ناقوسِ کلیسا یک بار زد؛ شهر جمع می‌شود.",
+    ],
+    "discuss": [
+        "💬 همه به هم نگاه می‌کنند؛ سکوتِ طولانی هم یک جور جواب است.",
+        "💬 کسی که از همه بلندتر داد می‌زند، شاید چیزی برای پنهان کردن دارد.",
+        "💬 سرنخ‌ها را کنار هم بگذارید؛ دروغ‌ها با هم جور درنمی‌آیند.",
+        "💬 امروز کسی که ساکت بماند، فردا جوابگوی سکوتش است.",
+    ],
+    "vote": [
+        "🗳️ دست‌ها بالا رفت؛ یک رای می‌تواند بی‌گناهی را به بازداشت بکشاند.",
+        "🗳️ وقتِ تصمیم است. شک کافی نیست، دلیل بیاورید.",
+        "🗳️ صندوق باز است؛ قاتل هم رای می‌دهد.",
+    ],
+}
+
+
+def narrate(kind: str, chat: int, day: int) -> str:
+    import random
+    pool = NARRATOR.get(kind) or [""]
+    return random.Random(f"{chat}:{day}:{kind}").choice(pool)
+
+
+def vote_breakdown(s: GameState) -> str:
+    """🧾 بعد از بستنِ رای: شمارِ رای هر نامزد؛ اگر رای‌ها علنی است، چه کسی به چه کسی."""
+    votes = getattr(s, "last_votes", {}) or {}
+    if not votes:
+        return ""
+    tally: Dict[int, List[int]] = {}
+    abstain = 0
+    for v, t in votes.items():
+        if t:
+            tally.setdefault(t, []).append(v)
+        else:
+            abstain += 1
+    parts = [f"{s.players[t].name} {_fa(len(vs))}" for t, vs in sorted(tally.items(), key=lambda x: -len(x[1]))
+             if t in s.players]
+    if abstain:
+        parts.append(f"ممتنع {_fa(abstain)}")
+    out = "🧾 *رای‌ها:* " + "  ·  ".join(parts)
+    if not s.vote_anon and tally:
+        out += "\n" + "\n".join(f"  {s.players[t].name} ⬅️ " + "، ".join(s.players[v].name for v in vs)
+                                  for t, vs in sorted(tally.items(), key=lambda x: -len(x[1])) if t in s.players)
+    return out
+
+
+def role_kb(p, team: Optional[bool] = None) -> Dict:
     """زیر کارت نقش: کارِ بعدیِ همین نقش."""
     rows = []
     if p.role and ROLES[p.role].ability:
         rows.append([("🌙 اکشن شبانه", "act"), ("🎯 توانایی‌های من", "abilities")])
     else:
         rows.append([("🎯 توانایی‌های من", "abilities")])
+    if team if team is not None else (getattr(p, "align", None) is not None and p.align.name == "KILLER"):
+        rows.append([("🤫 پیام به هم‌تیمی", "team")])
     rows.append([("🗂️ پرونده", "board"), ("📓 دفترچه", "notes")])
     rows.append([HOME])
     return kb(rows)
@@ -310,12 +372,19 @@ def board(s: GameState) -> str:
     from .clues import board_ranking, matches, trait_line
     lines = [f"🗂️ *پرونده‌ی {s.case.title}*" if s.case else "🗂️ *پرونده*", DIV,
              "🔎 *سرنخ‌ها* (✅ راستِ تاییدشده · ❌ دروغِ تاییدشده · ❔ هنوز معلوم نیست):"]
+    from .clues import STATUS_ICON
+    groups: Dict[str, List[str]] = {}
     for c in s.clues:
         yes = sum(1 for v in c["votes"].values() if v)
         no = len(c["votes"]) - yes
         who = "، ".join(p.name for p in s.alive_players() if matches(p, c)) or "هیچ‌کسِ زنده"
-        lines.append(clue_line(c) + (f"  👍{yes} 👎{no}" if c["votes"] else "")
-                     + f"\n      ↳ جور با: {who}")
+        head, _, where = c["text"].partition("\n      📍 ")
+        groups.setdefault(where.split(" — ")[0], []).append(
+            f"    {STATUS_ICON[c['verified']]} *{c['code']}* (روز {_fa(c['day'])}): {head}"
+            + (f"  👍{yes} 👎{no}" if c["votes"] else "") + f"\n        ↳ جور با: {who}")
+    for where, rows in groups.items():                 # مکان یک بار، سرنخ‌هایش زیرش
+        lines.append(f"  📍 {where or '—'}")
+        lines += rows
     sm = scene_map(s)
     if sm:
         lines += [DIV, sm]
@@ -334,8 +403,9 @@ def board(s: GameState) -> str:
 def vote_kb(s: GameState) -> Dict:
     """در دور دوم (مرگ ناگهانی) فقط نامزدهای مساوی دکمه دارند."""
     leaders = set(getattr(s, "tie_leaders", []) or []) if s.tie_break else set()
-    rows = [[(f"👉 {p.name}", f"vote:{p.uid}")] for p in s.alive_players()
-            if p.can_speak and (not leaders or p.uid in leaders)]
+    cands = [(f"👉 {p.name}", f"vote:{p.uid}") for p in s.alive_players()
+             if p.can_speak and (not leaders or p.uid in leaders)]
+    rows = [cands[i:i + 2] for i in range(0, len(cands), 2)]       # دو نامزد در هر ردیف
     rows.append([("⏭️ رای ممتنع", "vote:0")])
     rows.append([("📊 بستن رای‌گیری", "closevote")])
     return kb(rows)
@@ -386,7 +456,10 @@ def help_text() -> str:
             "\n🔎 *سرنخ‌ها:* هر جنایت یک سرنخِ راست از مشخصاتِ ضارب می‌گذارد؛ پاپوش و ردِ گمراه‌کننده سرنخِ دروغ‌اند. "
             "🧪 آزمایشگاه راست/دروغ را برای همه روشن می‌کند؛ 🗂️ پرونده مظنونان را کنار هم می‌گذارد."
             f"\n💬 *گفتگو* ({sec['گفتگو']} ثانیه) → 🗳️ *رای* ({sec['رای‌گیری']} ثانیه): بیشترین رای → بازجویی. "
-            "ممتنع مجاز است. تساوی → یک دور «مرگ ناگهانی» فقط بین نفرات مساوی؛ تساوی دوباره → بدون بازداشت."
+            "حرفتان زودتر تمام شد؟ با «✋ آماده‌ی رای‌ام» اکثریت، رای‌گیری همان لحظه شروع می‌شود. "
+            "ممتنع مجاز است. تساوی → یک دور «مرگ ناگهانی» فقط بین نفرات مساوی؛ تساوی دوباره → بدون بازداشت. "
+            "بعد از بستنِ رای، «🧾 رای‌ها» نشان می‌دهد هر نفر چند رای گرفت."
+            "\n🤫 تیمِ قاتل در پیوی با «پیام به هم‌تیمی» از راهِ ربات با هم حرف می‌زند."
             "\n\n*حذف سه‌مرحله‌ای*"
             "\n۱) 🔦 بازجویی — ۱ شب. بازجو می‌پرسد، متهم خودش جواب می‌دهد. متهم در بازداشت از قتل در امان است."
             "\n۲) 🔒 حبس موقت — با حکم بازجو، ۲ شب. آزادی فقط با تایید بازجو وقتی متهم جدیدی وارد بازجویی شده."
@@ -532,6 +605,12 @@ def action_panel(s: GameState, p, chosen=None, ab=None, targets=None, passed=Fal
     if ab == "hunter":
         title, ask = "🏹 شلیک آخر", "اگر کشته شوی یا حبس ابد بگیری، چه کسی را با خودت می‌بری؟"
     elif not ab:
+        from .models import Phase as _Ph
+        sus = s.players.get(s.suspect_uid) if s.suspect_uid is not None else None
+        if p.uid == s.officer_uid and s.phase is _Ph.INTERROGATION and sus is not None:
+            return (ribbon("🔦", f"بازجویی — شب {_fa(s.day)}") + f"\n*{sus.name}* در اتاق بازجویی است.\n"
+                    "💬 سؤال بپرس (جوابش فقط به تو می‌رسد) و 🔦 سرنخ‌ها را ببین؛ تمام که شد "
+                    "«✅ بازجویی تمام شد» را بزن. حکم فردا صبح است.")
         return (f"{ROLES[p.role].emoji} *{p.role}*\n{DIV}\n"
                 "🌙 نقش تو اکشن شبانه ندارد. بخواب و صبح بحث کن.")
     else:
@@ -552,16 +631,24 @@ def action_panel(s: GameState, p, chosen=None, ab=None, targets=None, passed=Fal
     return (ribbon(title.split(" ", 1)[0], f"{title.split(' ', 1)[-1]} — شب {_fa(s.day)}") + f"\n{ask}{done}")
 
 
-def action_kb(s: GameState, p, targets: List[int], chosen=None, passed=False) -> Dict:
+def action_kb(s: GameState, p, targets: List[int], chosen=None, passed=False, officer=False,
+              team=False) -> Dict:
     """دکمه‌ی هر هدف با نام؛ بدون تایپ آیدی. نقش‌های اکشن‌دار «🙅 امشب کاری نمی‌کنم» هم دارند:
     شب تا تصمیمِ همه (هدف یا عبور) منتظر می‌ماند."""
     cmd = "hunter" if p.role == "شکارچی" else "act"
-    rows = [[(("✅ " if t == chosen else "👉 ") + s.players[t].name, f"{cmd}:{t}")]
-            for t in targets]
+    btns = [(("✅ " if t == chosen else "👉 ") + s.players[t].name, f"{cmd}:{t}") for t in targets]
+    rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]          # دو هدف در هر ردیف
     if not rows:
         rows = [[("— امشب هدفِ مجازی نداری —", "notes")]]
     elif cmd == "act":
         rows.append([(("✅ " if passed else "") + "🙅 امشب کاری نمی‌کنم", "pass")])
+    if officer:                     # بازجوی شبِ بازجویی: ابزارش همین‌جا در پیوی (نه روی کارتِ گروه)
+        rows = [r for r in rows if r and r[0][1] != "notes"]
+        rows += [[("💬 پرسش از متهم", "ask"), ("🔦 سرنخ‌ها", "hints")],
+                 [("✔️ بازجویی تمام شد (ثبت شده)" if passed else "✅ بازجویی تمام شد", "pass")]]
+        rows = [r for i, r in enumerate(rows) if not (r[0][1] == "pass" and i < len(rows) - 1)]
+    if team:
+        rows.append([("🤫 پیام به هم‌تیمی", "team")])
     return kb(rows + [[("📋 داشبورد", "dashboard"), HOME]])
 
 
@@ -612,8 +699,11 @@ def clock_text(g, detail: bool = False, head: bool = True) -> str:
         tline = f"{hourglass(tick)} {_mmss(left)}  {bar}" + ("  (فرصتِ اضافه)" if grace else "")
     lines = [hd, tline] if head else [tline]
     if detail:
-        if s.phase in (Phase.NIGHT, Phase.INTERROGATION):
+        if s.phase in (Phase.NIGHT, Phase.INTERROGATION) and head:   # کارتِ با اعلام، این را بالا دارد
             lines.append("🤫 نقش‌ها در پیوی تصمیم می‌گیرند · صبح وقتی همه تصمیم گرفتند خودش می‌رسد")
+        elif s.phase is Phase.DISCUSSION:
+            n, need = len(getattr(s, "ready_vote", []) or []), g.ready_vote_need()
+            lines.append(f"✋ {_fa(n)}/{_fa(need)} آماده‌ی رای (با اکثریت، رای‌گیری خودش شروع می‌شود)")
         elif s.phase in (Phase.VOTE, Phase.JURY):
             box = s.votes if s.phase is Phase.VOTE else s.jury_votes
             voters = [p for p in s.alive_players() if p.can_vote]
@@ -746,7 +836,7 @@ def dashboard_kb(s: GameState) -> Dict:
     ph = s.phase
     rows = []
     if ph in (Phase.NIGHT, Phase.INTERROGATION):
-        rows = [[("🌙 اکشن شبانه‌ی من", "act")], [("🌙 پایان شب", "dawn")]]
+        rows = [[("🌙 اکشن شبانه‌ی من", "act")]]   # پایانِ شب با تصمیمِ همه یا مهلت است، نه با دکمه
     elif ph is Phase.MORNING:
         rows = [[("💬 گفتگو", "discuss")]]
         if s.suspect_uid is not None:
@@ -754,7 +844,7 @@ def dashboard_kb(s: GameState) -> Dict:
             rows = [[("⚖️ هیئت منصفه", "jury")],
                     [("🔒 حبس موقت", f"ver:{sus}:1"), ("🔓 آزادی", f"ver:{sus}:0")]]
     elif ph is Phase.DISCUSSION:
-        rows = [[("🗳️ رای‌گیری", "vote")]]
+        rows = [[("✋ آماده‌ی رای‌ام", "readyvote"), ("🗳️ رای‌گیری", "vote")]]
     elif ph is Phase.VOTE:
         rows = [[("📊 بستن رای‌گیری", "closevote")]]
     elif ph is Phase.JURY:
