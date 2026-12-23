@@ -662,7 +662,7 @@ def _morning(g: Game, r: Dict, since: int = 0) -> Dict:
     traces = ("\n\n🔬 *ردهای دیشب:*\n" + "\n".join(f"  • {t}" for t in g.s.traces)) \
         if g.s.traces else ""
     # رویدادهای عمومیِ همین شب؛ «💉 پادزهر» عمداً نه — نجات پزشک را فاش نمی‌کنیم
-    wills = [l for l in g.s.log[since:] if l.startswith(("📜 وصیت", "🏹", "☠️", "⚰️", "⛓️", "⛈️"))]
+    wills = [l for l in g.s.log[since:] if l.startswith(("📜 وصیت", "🏹", "☠️", "⚰️", "⛓️", "⛈️", "💔"))]
     extra = ("\n\n📣 " + "\n📣 ".join(wills)) if wills else ""
     if g.s.phase is Phase.JURY:
         extra += (f"\n\n⚖️ *بازجو نمی‌تواند حکم بدهد؛ هیئت منصفه درباره‌ی "
@@ -1330,6 +1330,11 @@ def h_rematch(chat, uid, name, arg):              # ایده ۲۴
     roster = LAST_ROSTER.get(chat)
     if not roster:
         raise RuleError("بازی قبلی‌ای برای تکرار نیست.")
+    # نسخه ۱۱: «دور دوباره» وسطِ بازی با یک تپ کلِ بازی را پاک می‌کرد (یافته‌ی بازیکن‌های شلوغ‌کار)؛
+    # مثلِ «بازی جدید» و «بلیتز» اول تایید می‌گیرد
+    stop = _confirm_wipe(chat, uid, arg, "rematch")
+    if stop:
+        return stop
     _guard_replace(chat, uid)
     old = GAMES.get(chat)
     scen = old.scenario if old else "classic"

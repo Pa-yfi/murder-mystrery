@@ -72,6 +72,8 @@ class Monkey:
         self.trail.append(cur)
         if cur[0] is Phase.END:
             return
+        if cur[0] is Phase.LOBBY and why.endswith(":confirm"):
+            return                    # میزبان «🗑️ بله، پاکش کن» را تایید کرد: لابیِ تازه، نه به‌هم‌ریختگی
         want = ALLOWED.get((prev[0], cur[0]))
         if want is None or cur[1] - prev[1] != want:
             self.r.find("بالا", "ترتیب", "ترتیبِ روز/شب به هم ریخت",
@@ -159,6 +161,8 @@ class Monkey:
             return "resume"
         h = {Phase.NIGHT: s.night, Phase.INTERROGATION: s.night, Phase.MORNING: s.morning,
              Phase.DISCUSSION: s.discussion, Phase.VOTE: s.vote, Phase.JURY: s.jury}
+        if self.g.s.phase not in h:               # میزبان بعد از تایید، میزِ تازه ساخت (لابی/پایان)
+            return "restarted"
         h[self.g.s.phase]()
         return "progress"
 
@@ -172,9 +176,14 @@ class Monkey:
             s.ref.track_custody = False
             s.ref.track_intents = False
             last_change, last_key = 0, None
+            game0 = self.g
             for i in range(max_steps):
                 if self.g.s.phase is Phase.END:
                     break
+                if self.g is not game0:                 # «🗑️ بله، پاکش کن» (بعد از تایید) — حقِ میزبان است، نه باگ
+                    self.r.ok("میزبان بعد از تایید بازی را پاک کرد و لابی تازه ساخت")
+                    return {"ok": True, "steps": self.steps, "restarted": True,
+                            "trail": [(p.value, d) for p, d in self.trail]}
                 roll = self.rng.random()
                 pick = (self.random_press if roll < 0.45 else self.call_bot if roll < 0.55
                         else self.type_dm if roll < 0.62 else self.time_jump if roll < 0.80

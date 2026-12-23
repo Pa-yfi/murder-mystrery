@@ -621,7 +621,12 @@ class Game:
             out.append(u)
             if self.s.fate_pair and u in self.s.fate_pair:
                 a, b = self.s.fate_pair
-                queue.append(b if u == a else a)
+                other = self.s.players[b if u == a else a]
+                if other.in_game and other.uid not in out:
+                    # قبلاً بی‌صدا بود: گروه می‌دید زندانیِ «در امان» مرده و فکر می‌کرد حبس محافظت نمی‌کند
+                    where = " (در بازداشت بود؛ زوج سرنوشت از هر دیواری می‌گذرد)" if not other.free else ""
+                    self.s.log.append(f"💔 {other.name} با مرگِ {p.name} از پا درآمد — زوج سرنوشت بودند{where}.")
+                queue.append(other.uid)
             shot = self._hunter_shot(p)
             if shot is not None:
                 queue.append(shot)
@@ -717,8 +722,18 @@ class Game:
                 s.log.append(f"🧪 نتیجه‌ی آزمایشگاه: سرنخ {code} "
                              + ("✅ راست است." if c["genuine"] else "❌ دروغ/کاشته است."))
         # پیشروی بازداشت‌ها (حبس موقت → حبس ابد) و شلیک شکارچیِ حبس‌ابدی
-        for uid in self._advance_custody():
-            shot = self._hunter_shot(s.players[uid])
+        life_now = self._advance_custody()
+        for uid in life_now:
+            hunter = s.players[uid]
+            tgt = s.players.get(hunter.hunter_target) if hunter.hunter_target else None
+            # یافته‌ی ۱۵۷۵ بازیِ خودکار: شکارچی و هدفش در یک سحر حبس ابد می‌گرفتند و چون اول همه‌ی
+            # حبس‌ها اعمال می‌شد، هدف «بیرون از بازی» حساب می‌شد و شلیکِ آخر بی‌صدا هدر می‌رفت.
+            # قاعده می‌گوید شکارچی با حبس ابد هدفش را می‌برد؛ شلیک به هدفی که همین سحر ابدی شده هم می‌رسد.
+            if tgt is not None and tgt.alive and tgt.uid in life_now and tgt.custody is Custody.LIFE_JAIL:
+                tgt.custody, tgt.custody_nights = Custody.FREE, 0
+                if tgt.role == "سپر بلا":
+                    s.goat_jailed_alive = False
+            shot = self._hunter_shot(hunter)
             if shot is not None:
                 killed += self._eliminate([shot])
         # متهمی که شب (با سمِ قدیمی یا زنجیره‌ی مرگ) مُرد، دیگر پرونده‌ی باز ندارد

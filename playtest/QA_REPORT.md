@@ -7,23 +7,23 @@
 
 | گونه‌ی آزمون | نتیجه | زمان (ث) | خلاصه |
 |---|---|---|---|
-| Unit & Integration | ✅ | 6.76 | pytest: 424 passed, 1 skipped, 3 warnings in 6.38s |
-| Smoke & Sanity | ✅ | 0.17 | modules: 17 |
-| Functional & Gameplay | ✅ | 1.93 | games: 21 |
-| Regression (chaos players) | ✅ | 1.7 | chaos_games_finished: 21/21 |
-| Performance | ✅ | 9.54 | handle_calls: 3485 |
-| Soak / Longevity | ✅ | 63.68 | games_per_run: 300 |
-| Network & Multiplayer | ✅ | 2.2 | concurrent_vote_calls: 6000 |
-| Platform & Compatibility | ✅ | 1.66 | messages_checked: 2277 |
-| Automated gameplay & balance | ✅ | 29.51 | games: 1260 |
-| Localization & I18n | ✅ | 0.68 | messages_scanned: 1770 |
-| Playtest & UX | ✅ | 1.29 | presses_total: 2756 |
+| Unit & Integration | ✅ | 8.11 | pytest: 427 passed, 1 skipped, 3 warnings in 7.58s |
+| Smoke & Sanity | ✅ | 0.22 | modules: 17 |
+| Functional & Gameplay | ✅ | 2.44 | games: 21 |
+| Regression (chaos players) | ✅ | 2.23 | chaos_games_finished: 21/21 |
+| Performance | ✅ | 10.78 | handle_calls: 3485 |
+| Soak / Longevity | ✅ | 60.38 | games_per_run: 300 |
+| Network & Multiplayer | ✅ | 2.37 | concurrent_vote_calls: 6000 |
+| Platform & Compatibility | ✅ | 1.82 | messages_checked: 2277 |
+| Automated gameplay & balance | ✅ | 27.0 | games: 1260 |
+| Localization & I18n | ✅ | 0.63 | messages_scanned: 1770 |
+| Playtest & UX | ✅ | 1.28 | presses_total: 2756 |
 
 ## ✅ Unit & Integration
 _pytest: منطقِ خالص (واحد) + ربات/موتور/SQLite/آداپتور با هم (یکپارچگی)_
 
-- **pytest:** 424 passed, 1 skipped, 3 warnings in 6.38s
-- **tests_passed:** 424
+- **pytest:** 427 passed, 1 skipped, 3 warnings in 7.58s
+- **tests_passed:** 427
 - **test_files:** 23
 
 ## ✅ Smoke & Sanity
@@ -52,25 +52,25 @@ _بازیکن‌های شلوغ‌کار: هر دکمه در هر لحظه، /st
 _کارایی: تأخیرِ هر تپ، دورِ تایمر با ۲۰۰ میز، اسنپ‌شات_
 
 - **handle_calls:** 3485
-- **handle_ms_p50/p95/p99:** 0.19 / 0.74 / 0.99
-- **slowest_cmds_p99_ms:** startgame 1.3, act 0.9, pass 0.9, closevote 0.8, closejury 0.4
-- **handle_ms_on_disk_p50/p95/p99:** 1.97 / 4.54 / 6.61
+- **handle_ms_p50/p95/p99:** 0.24 / 0.86 / 1.27
+- **slowest_cmds_p99_ms:** startgame 1.7, act 1.3, pass 1.2, closevote 0.9, closejury 0.6
+- **handle_ms_on_disk_p50/p95/p99:** 2.15 / 4.42 / 8.22
 - **db_file_kb:** 264.0
-- **timer_round_200_tables_s:** 0.018
+- **timer_round_200_tables_s:** 0.021
 - **timer_round_200_tables_on_disk_s:** 0.004
-- **snapshot_kb:** 18.8
+- **snapshot_kb:** 18.9
 - **snapshot_save_ms:** 0.06
-- **board_render_ms:** 0.13
+- **board_render_ms:** 0.11
 - **board_chars:** 2468
 
 ## ✅ Soak / Longevity
 _ماندگاری: هزاران بازی در یک پروسه، با و بدون پاک‌سازی_
 
 - **games_per_run:** 300
-- **without_gc: MB / GAMES / _LAST_CALL / snapshots:** 12.5 / 300 / 7241 / 300
+- **without_gc: MB / GAMES / _LAST_CALL / snapshots:** 12.6 / 300 / 7241 / 300
 - **with_gc: MB / GAMES / _LAST_CALL / snapshots:** 2.0 / 50 / 5 / 50
 - **peak_growth_second_vs_first_half (with gc):** 0%
-- **leak_per_game_without_gc_KB:** 42.7
+- **leak_per_game_without_gc_KB:** 42.9
 - **memory_curve_MB (with gc):** 1.1 → 0.4 → 1.6 → 0.8 → 2.0 → 1.2 → 0.5 → 1.6 → 0.8 → 2.0
 
 **مشاهده‌ها:**
@@ -108,37 +108,36 @@ _هزاران بازیِ ربات‌ها؛ نرخ برد با فاصله‌ی ا
 
 | سناریو | نفر | شهر (۹۵٪ CI) | قاتل‌ها | جانی | سپر بلا | میانگین روز |
 |---|---|---|---|---|---|---|
-| classic | 4 | 87% (76–93) | 13% | 0% | 0% | 3.8 |
-| classic | 5 | 95% (86–98) | 5% | 0% | 0% | 4.1 |
-| classic | 6 | 88% (78–94) | 0% | 0% | 12% | 4.2 |
-| classic | 7 | 25% (16–37) | 75% | 0% | 0% | 5.3 |
-| classic | 8 | 28% (19–41) | 33% | 0% | 38% | 5.6 |
-| classic | 9 | 28% (19–41) | 37% | 0% | 35% | 5.8 |
-| classic | 10 | 10% (5–20) | 90% | 0% | 0% | 4.9 |
-| court | 4 | 95% (86–98) | 5% | 0% | 0% | 4.0 |
-| court | 5 | 100% (94–100) | 0% | 0% | 0% | 4.1 |
-| court | 6 | 82% (70–89) | 0% | 0% | 18% | 4.2 |
-| court | 7 | 23% (14–35) | 77% | 0% | 0% | 4.7 |
-| court | 8 | 35% (24–48) | 65% | 0% | 0% | 5.6 |
-| court | 9 | 15% (8–26) | 85% | 0% | 0% | 5.3 |
-| court | 10 | 12% (6–22) | 43% | 0% | 45% | 6.2 |
-| chaos | 4 | 60% (47–71) | 40% | 0% | 0% | 3.5 |
-| chaos | 5 | 62% (49–73) | 38% | 0% | 0% | 4.1 |
-| chaos | 6 | 35% (24–48) | 22% | 42% | 0% | 3.9 |
-| chaos | 7 | 5% (2–14) | 95% | 0% | 0% | 3.8 |
-| chaos | 8 | 18% (11–30) | 58% | 22% | 0% | 4.5 |
-| chaos | 9 | 23% (14–35) | 62% | 10% | 0% | 4.8 |
-| chaos | 10 | 23% (14–35) | 58% | 18% | 0% | 5.6 |
-- **cells_flagged:** 7
+| classic | 4 | 92% (82–96) | 8% | 0% | 0% | 3.9 |
+| classic | 5 | 93% (84–97) | 7% | 0% | 0% | 4.1 |
+| classic | 6 | 87% (76–93) | 0% | 0% | 13% | 4.2 |
+| classic | 7 | 23% (14–35) | 77% | 0% | 0% | 5.1 |
+| classic | 8 | 13% (7–24) | 50% | 0% | 37% | 5.3 |
+| classic | 9 | 13% (7–24) | 33% | 0% | 53% | 5.7 |
+| classic | 10 | 13% (7–24) | 87% | 0% | 0% | 5.3 |
+| court | 4 | 90% (80–95) | 10% | 0% | 0% | 3.8 |
+| court | 5 | 100% (94–100) | 0% | 0% | 0% | 4.0 |
+| court | 6 | 88% (78–94) | 0% | 0% | 12% | 4.1 |
+| court | 7 | 27% (17–39) | 73% | 0% | 0% | 4.7 |
+| court | 8 | 33% (23–46) | 67% | 0% | 0% | 5.5 |
+| court | 9 | 15% (8–26) | 85% | 0% | 0% | 5.2 |
+| court | 10 | 12% (6–22) | 48% | 0% | 40% | 6.0 |
+| chaos | 4 | 48% (36–61) | 52% | 0% | 0% | 3.1 |
+| chaos | 5 | 67% (54–77) | 33% | 0% | 0% | 4.0 |
+| chaos | 6 | 47% (35–59) | 20% | 33% | 0% | 4.2 |
+| chaos | 7 | 10% (5–20) | 90% | 0% | 0% | 4.1 |
+| chaos | 8 | 22% (13–34) | 47% | 27% | 0% | 4.5 |
+| chaos | 9 | 18% (11–30) | 57% | 25% | 0% | 4.9 |
+| chaos | 10 | 25% (16–37) | 55% | 20% | 0% | 5.4 |
+- **cells_flagged:** 6
 
 **مشاهده‌ها:**
-- نامتعادل (با ربات‌های ساده): classic 4 نفره: شهر 87% (CI 76–93)
-- نامتعادل (با ربات‌های ساده): classic 5 نفره: شهر 95% (CI 86–98)
-- نامتعادل (با ربات‌های ساده): classic 6 نفره: شهر 88% (CI 78–94)
-- نامتعادل (با ربات‌های ساده): court 4 نفره: شهر 95% (CI 86–98)
+- نامتعادل (با ربات‌های ساده): classic 4 نفره: شهر 92% (CI 82–96)
+- نامتعادل (با ربات‌های ساده): classic 5 نفره: شهر 93% (CI 84–97)
+- نامتعادل (با ربات‌های ساده): classic 6 نفره: شهر 87% (CI 76–93)
+- نامتعادل (با ربات‌های ساده): court 4 نفره: شهر 90% (CI 80–95)
 - نامتعادل (با ربات‌های ساده): court 5 نفره: شهر 100% (CI 94–100)
-- نامتعادل (با ربات‌های ساده): chaos 7 نفره: شهر 5% (CI 2–14)
-- نامتعادل (با ربات‌های ساده): chaos 7 نفره: killers 95%
+- نامتعادل (با ربات‌های ساده): court 6 نفره: شهر 88% (CI 78–94)
 
 ## ✅ Localization & I18n
 _رقم فارسی، نشتِ انگلیسی/پایتون، mojibake، برچسب دکمه، نام‌های عجیب، UTF-8_

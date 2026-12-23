@@ -182,3 +182,45 @@ def test_case_file_groups_clues_by_place():
     text = ui.board(g.s)
     for place in {c["place"] for c in g.s.clues}:
         assert text.count(f"📍 {place}\n") <= 1
+
+
+def test_fate_pair_death_is_announced_even_from_jail():
+    """یافته‌ی ۳۰۰۰ بازیِ خودکار: عضوِ زوج سرنوشت در حبس می‌مرد و گزارش صبح دلیلش را نمی‌گفت."""
+    from karagah.models import Custody
+    g = _started(n=8)
+    a, b = list(g.s.players)[2], list(g.s.players)[3]
+    g.s.fate_pair = (a, b)
+    g.s.players[b].custody = Custody.TEMP_JAIL
+    killed = g._eliminate([a])
+    assert set(killed) == {a, b}
+    line = g.s.log[-1]
+    assert line.startswith("💔") and g.s.players[b].name in line and "بازداشت" in line
+
+
+def test_rematch_mid_game_asks_before_wiping_the_running_game():
+    """یافته‌ی بازیکن‌های شلوغ‌کار: «🔁 دور دوباره» وسطِ بازی با یک تپ بازی را پاک می‌کرد."""
+    g = _started()
+    bot.LAST_ROSTER[CHAT] = [(p.uid, p.name) for p in g.s.players.values()]
+    r = handle("rematch", CHAT, 1)
+    assert GAMES[CHAT] is g and "در جریان است" in r["text"]
+    assert "rematch:confirm" in _cbs(r["keyboard"])
+    assert not handle("rematch", CHAT, 2, arg="confirm")["ok"]          # فقط میزبان
+    assert GAMES[CHAT] is g
+    handle("rematch", CHAT, 1, arg="confirm")
+    assert GAMES[CHAT] is not g and GAMES[CHAT].s.phase is Phase.LOBBY
+
+
+def test_hunter_shot_lands_on_a_target_sentenced_to_life_the_same_dawn():
+    """یافته‌ی ۱۵۷۵ بازیِ خودکار: شکارچی و هدفش هم‌زمان حبس ابد می‌گرفتند و شلیک بی‌صدا هدر می‌رفت."""
+    from karagah.models import Custody
+    g = _started(n=8)
+    h_uid, t_uid = list(g.s.players)[2], list(g.s.players)[3]
+    hunter, tgt = g.s.players[h_uid], g.s.players[t_uid]
+    hunter.role, hunter.hunter_target = "شکارچی", t_uid
+    for p in (hunter, tgt):
+        p.custody, p.custody_nights = Custody.TEMP_JAIL, g.temp_jail_nights - 1
+    g.s.fate_pair = None
+    r = g.resolve_night()
+    assert hunter.custody is Custody.LIFE_JAIL and hunter.alive
+    assert not tgt.alive and t_uid in r["killed"]
+    assert any(l.startswith("🏹") and tgt.name in l for l in g.s.log)

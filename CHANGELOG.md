@@ -2,6 +2,33 @@
 
 Every version below is one commit. Each commit message has the full detail, and this file is the map. Test numbers are the full pytest suite at that commit.
 
+## v11.1: mass playtests and the bugs they found
+**What was run:**
+- Talking agents (claims, bluffs, frames, belief-based votes), all scenarios × 4–10 players × 3 play modes:
+  - 40 seeds: 2,520 games, 525,942 button taps;
+  - 25 seeds: 1,575 more games.
+- 25 seeds without talk (random votes): 1,575 games.
+- Chaos "monkey" players at 20 seeds: 420 games.
+- 6,000 headless engine games, with checks on deaths in jail, hunter shots and endings.
+- The button crawler.
+
+**Bugs found and fixed:**
+- **A hunter's last shot was silently lost** when the hunter and his target were sentenced to life in jail at the same dawn. All jail sentences were applied before any shot, so the target already counted as out of the game. The shot now lands as the rules say, and it is announced. This also matters for the scapegoat's "jailed alive" win.
+- **"🔁 Play again" wiped a running game with one tap.** "New game" and "Blitz" already asked first; rematch now uses the same "a game is in progress, wipe it?" confirmation (host only).
+- **Fate-pair deaths were silent.** When one of the pair died, the other died too, even from jail, but the morning report only listed two names, so it looked like jail protection had failed. A "💔 X died with Y — they were a fate pair" line (noting the jail) is now logged and shown in the morning report.
+
+**Harness:**
+- The monkey ends a run cleanly when the host confirms a wipe; before, it crashed with a KeyError on LOBBY.
+- Its day/night order checker accepts that confirmed jump.
+
+**Results after the fixes:**
+- Talking sweep: 2,520/2,520 finished, 0 findings.
+- No-talk sweep: 1,575/1,575, 0 findings.
+- Monkey: 420/420, 0 findings.
+- Headless: 6,000 games, 0 problems.
+- Town win rate with talking agents: classic 48%, court 57%, chaos 41%. With random votes: 15–20%. Social deduction carries the town, as intended.
+- 427 tests pass (3 new).
+
 ## v11: cleaner buttons and new gameplay from popular Mafia/Werewolf bots
 Based on research into Black Werewolf (9M+ games), Mafia Persian, MafiaNightProBot and the mafiagame.io design write-up, plus an audit of every screen's buttons.
 
