@@ -281,12 +281,10 @@ def test_night_with_nobody_to_wait_for_ends_immediately():
         g.s.suspect_uid = None
     handle("discuss", G)
     handle("vote", G)
-    for p in g.s.alive_players():
-        if p.can_vote:
-            handle("castvote", G, p.uid, "", "0")
-    r = handle("closevote", G)
+    # نسخه ۱۱.۲: وقتی همه رای دادند، رای‌گیری/هیئت منصفه خودش بسته می‌شود؛ نتیجه در پاسخِ آخرین رای است
+    rs = [handle("castvote", G, p.uid, "", "0") for p in g.s.alive_players() if p.can_vote]
     assert g.s.phase is not Phase.NIGHT
-    assert any("کاری برای انجام دادن نداشت" in m["text"] for m in r["outbox"])
+    assert any("کاری برای انجام دادن نداشت" in m["text"] for m in rs[-1]["outbox"])
 
 
 def test_clues_are_grouped_by_place_and_status_board_is_compact():

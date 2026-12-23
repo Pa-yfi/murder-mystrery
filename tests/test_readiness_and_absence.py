@@ -155,15 +155,18 @@ def test_remind_names_pending_voters_in_the_vote_phase():
 
 
 def test_remind_is_quiet_when_every_voter_has_voted():
-    """در رای‌گیری محرمانگی نداریم، پس یادآوری واقعی است."""
+    """در رای‌گیری محرمانگی نداریم، پس یادآوری واقعی است. نسخه ۱۱.۲: وقتی همه رای دادند
+    رای‌گیری خودش بسته می‌شود، پس «یادآوری» دیگر کسی را برای رای صدا نمی‌زند."""
+    from karagah.models import Phase
     g = _lobby(); handle("startgame", CHAT, 1)
     handle("dawn", CHAT); handle("discuss", CHAT); handle("vote", CHAT)
     voters = [p.uid for p in g.s.alive_players() if p.can_vote]
-    for u in voters:
+    for u in voters[:-1]:
         tgt = next(v for v in voters if v != u)
         handle("castvote", CHAT, u, arg=str(tgt))
-    r = handle("remind", CHAT, 1)
-    assert r["ok"] and "همه کارشان" in r["text"]
+    assert g.s.phase is Phase.VOTE and g.pending_actors() == [voters[-1]]
+    handle("castvote", CHAT, voters[-1], arg=str(voters[0]))
+    assert g.s.phase is not Phase.VOTE                  # آخرین رای، رای‌گیری را بست
 
 
 # ---------- بهبود ۷: اکشن نداده ----------

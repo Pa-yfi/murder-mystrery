@@ -267,7 +267,9 @@ async def _deliver(update: Update, res: dict):
         if m:
             await _send(bot, here, "📣 در گروهِ بازی اعلام شد.")
             return m
-    if res.get("edit") and q and q.message and not res.get("private") and len(res["text"]) <= TG_LIMIT:
+    in_own_dm = bool(q and q.message and q.message.chat_id == update.effective_user.id)
+    if res.get("edit") and q and q.message and (not res.get("private") or in_own_dm) \
+            and len(res["text"]) <= TG_LIMIT:
         for pm in ("Markdown", None):
             try:
                 await q.edit_message_text(res["text"], parse_mode=pm, reply_markup=kb)
@@ -331,9 +333,17 @@ async def on_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return                                 # ایده ۲: تپ تکراری نادیده
     cmd, arg = parse_callback(data)
     res = _dispatch(update, cmd, arg)
-    toast = res.get("toast") if res.get("ok") else None
-    try:                                       # همیشه چرخ لودینگ را قطع کن؛ رای = فقط پیامِ شناور
-        await q.answer(text=toast[:190] if toast else None)
+    in_group = update.effective_chat.type != "private"
+    if res.get("personal") and in_group and not res.get("toast"):
+        # صفحه‌ی شخصی از دکمه‌ای در گروه → پیویِ همان بازیکن؛ گروه فقط مالِ بازی است
+        sent = await _send(update.get_bot(), update.effective_user.id, res["text"], res.get("keyboard"))
+        if sent:
+            res["toast"] = "📬 در پیویِ ربات برایت فرستادم."
+        else:
+            res = {**res, "personal": False}       # پیوی باز نیست → همین‌جا، مثل قبل
+    toast = res.get("toast")
+    try:                                       # همیشه چرخ لودینگ را قطع کن؛ رای و خطا = پیامِ شناور
+        await q.answer(text=toast[:190] if toast else None, show_alert=bool(res.get("alert")))
     except Exception:
         pass
     if toast:
@@ -352,6 +362,13 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     private = update.effective_chat.type == "private"
     text = (update.effective_message.text or "").strip()
     if not private and not botmod._PENDING.get(uid):
+        why = botmod.muted_reason(update.effective_chat.id, uid)
+        if why:                              # مرده/زندانی در گروه حرف زد: پیام پاک، توضیح به پیوی
+            try:
+                await update.effective_message.delete()
+                await _send(update.get_bot(), uid, why)
+            except Exception as e:           # ربات ادمین نیست یا حقِ پاک کردن ندارد
+                log.debug("mute skipped: %s", e)
         return        # گفتگوی عادیِ گروه مالِ بازیکن‌هاست؛ ربات وسط بحث منو نمی‌فرستد
     pending = take_pending(uid)
     if pending and text:

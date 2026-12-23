@@ -144,6 +144,12 @@ class Telegram:
             out = self._put(res, target, cause)
             self._put({"text": "📣 در گروهِ بازی اعلام شد."}, chat, cause)
             return out
+        if res.get("personal") and chat == self.group and on is not None and not res.get("toast"):
+            # مثل on_callback: صفحه‌ی شخصی از دکمه‌ی گروه → پیویِ همان بازیکن + پیامِ شناور
+            msg = Message(uid, text, res.get("keyboard"), cause, res.get("ok", True))
+            self.inbox(uid).append(msg)
+            self.toasts.append(Message(uid, "📬 در پیویِ ربات برایت فرستادم.", None, cause, True))
+            return msg
         if res.get("toast") and on is not None:      # مثل on_callback: فقط پیامِ شناور برای خودِ زننده
             toast = Message(uid, res["toast"], None, cause, res.get("ok", True))
             self.toasts.append(toast)
@@ -151,11 +157,17 @@ class Telegram:
         private = bool(res.get("private"))
         dest = uid if private else chat
         self._check(text, dest, cause, private)
-        if res.get("edit") and on is not None and not private and on.chat == dest:
+        if res.get("edit") and on is not None and on.chat == dest:   # پیوی هم: منوی شب سرِ جایش
             on.text, on.keyboard, on.cause, on.ok = text, res.get("keyboard"), cause, res.get("ok", True)
             box = self.inbox(dest)            # پیامِ ویرایش‌شده را ته صف بیاور
             box.remove(on)
             box.append(on)
+            if res.get("clock") and dest == self.group:          # مثل _reply: همین پیام کارتِ لابی است
+                view = bot.clock_view(self.group)
+                if view:
+                    if self.clock_msg is not None and self.clock_msg is not on and self.clock_msg in box:
+                        box.remove(self.clock_msg)
+                    self.clock_msg, self.clock_key = on, view["key"]
             return on
         msg = Message(dest, text, res.get("keyboard"), cause, res.get("ok", True))
         self.inbox(dest).append(msg)
@@ -234,6 +246,10 @@ class Telegram:
         نیست، هیچ جوابی نمی‌دهد؛ پیام فقط برای بقیه‌ی بازیکن‌ها دیده می‌شود."""
         self.clock.advance(4)
         msg = Message(self.group, text, None, f"chat:{uid}")
+        why = bot.muted_reason(self.group, uid) if not bot._PENDING.get(uid) else None
+        if why:                                   # مثل on_text: پیامِ مرده/زندانی پاک می‌شود (ربات ادمین است)
+            self.inbox(uid).append(Message(uid, why, None, "muted"))
+            return msg
         self.inbox(self.group).append(msg)
         if bot._PENDING.get(uid):                 # همان مسیرِ on_text
             chat, cmd = take_pending(uid)

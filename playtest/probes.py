@@ -709,7 +709,8 @@ def p_abstain_and_tie(sc: Scene):
         sc.r.find("متوسط", "دکمه‌ها", "دکمه‌ی «⏭️ رای ممتنع» خطا می‌دهد", key="abstain")
     for v in voters[5:] + voters[:2]:
         v.tap(cb_is("vote:0"), ("group",), depth=60)
-    m = sc.close_vote()
+    # نسخه ۱۱.۲: آخرین رای خودش رای‌گیری را می‌بندد و کارتِ «دور دوم» را می‌آورد؛ «بستن» دیگر لازم نیست
+    m = sc.s.tg.last(sc.s.group) if sc.g.s.tie_break else sc.close_vote()
     if sc.g.s.phase is Phase.VOTE and m and "دور دوم" in m.text:
         kb = [x["callback_data"] for x in m.buttons() if x["callback_data"].startswith("vote:")]
         if set(kb) == {f"vote:{a.uid}", f"vote:{b.uid}", "vote:0"}:

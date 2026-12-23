@@ -55,15 +55,30 @@ def answer(p: Player, question: str, day: int) -> str:
     return base
 
 
+# نشانه‌هایی که با هم نمی‌خوانند (یافته‌ی بازیکن‌های AI: «زیادی آرام» کنارِ «دستش می‌لرزد»)
+OPPOSITE = [{"قبل از هر جواب مکث می‌کند.", "خیلی سریع و آماده جواب می‌دهد."},
+            {"کاملاً آرام است؛ شاید زیادی آرام.", "دستش می‌لرزد."},
+            {"کاملاً آرام است؛ شاید زیادی آرام.", "بی‌دلیل عرق کرده است."}]
+
+
+def tell_profile(suspect: Player, day: int, n: int = 3) -> List[str]:
+    """رفتارِ یک متهم در یک شب: چند نشانه‌ی متفاوت که با هم تناقض ندارند (قطعی)."""
+    order = sorted(TELLS, key=lambda t: _h(suspect.uid, day, t))
+    out: List[str] = []
+    for t in order:
+        if t not in out and not any({t, o} in OPPOSITE for o in out):
+            out.append(t)
+        if len(out) == n:
+            break
+    return out
+
+
 def interrogation_hints(suspect: Player, day: int, n: int = 3) -> List[str]:
     """سرنخ‌های مبهم برای بازجو — هرگز قطعی نیست.
     قاتل شانس بیشتری برای «tell» مجرمانه دارد، اما بی‌گناهِ پراسترس هم می‌تواند همان را بدهد."""
     s = stress_of(suspect)
     guilty_bias = _h(suspect.uid, day, "bias") % 100
-    tells = []
-    for i in range(n):
-        idx = _h(suspect.uid, day, i, s) % len(TELLS)
-        tells.append(TELLS[idx])
+    tells = tell_profile(suspect, day, n)
     conf = "ضعیف" if s < 35 else ("متوسط" if s < 70 else "بالا")
     tells.append(f"سطح تنش: {conf} (این سطح، اثباتِ گناه نیست).")
     # نسخه ۵: این نشانه به گناه واقعی وصل است (نه تصادف محض): تیم قاتل ۶۰٪، بقیه ۱۵٪

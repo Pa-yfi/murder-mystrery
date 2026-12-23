@@ -173,7 +173,7 @@ def vote_breakdown(s: GameState) -> str:
     parts = [f"{s.players[t].name} {_fa(len(vs))}" for t, vs in sorted(tally.items(), key=lambda x: -len(x[1]))
              if t in s.players]
     if abstain:
-        parts.append(f"ممتنع {_fa(abstain)}")
+        parts.append(f"ممتنع {_fa(abstain)} (در شمارش نیست)")
     out = "🧾 *رای‌ها:* " + "  ·  ".join(parts)
     if not s.vote_anon and tally:
         out += "\n" + "\n".join(f"  {s.players[t].name} ⬅️ " + "، ".join(s.players[v].name for v in vs)
@@ -274,7 +274,8 @@ def role_card(role: str, knows: List[str]) -> str:
     extra = "\n".join(f"  • {k}" for k in knows) or "  • اطلاعات ویژه‌ای نداری."
     goal = f"\n🏆 شرط برد: {r.goal}" if r.goal else ""
     return (ribbon(r.emoji, f"نقش تو: {r.name}") + f"\n{DIV}\n🎯 تیم: {r.align.value}\n"
-            f"📜 {r.desc}{goal}\n{DIV}\n🔐 *اطلاعات محرمانه:*\n{extra}\n\n"
+            f"📜 {r.desc}{goal}\n{DIV}\n🔐 *اطلاعات محرمانه:*\n{extra}\n"
+            "📓 نتیجه‌ی اکشن‌های شبانه‌ات هر صبح در پیوی و «دفترچه» می‌آید.\n\n"
             f"⚠️ این پیام را به هیچ‌کس نشان نده.")
 
 
@@ -282,12 +283,16 @@ def status_board(s: GameState) -> str:
     rows = []
     for p in s.players.values():
         icon = CUSTODY_ICON[p.custody] if p.alive else "💀"
-        tag = "" if p.custody is Custody.FREE else f" — {p.custody.value}"
+        tag = "" if p.custody is Custody.FREE or not p.alive else f" — {p.custody.value}"
+        if p.alive and p.custody is Custody.TEMP_JAIL:   # «حبس موقت» یعنی چه؟ (یافته‌ی بازیکن‌های AI)
+            from .config import TEMP_JAIL_NIGHTS
+            left = max(1, TEMP_JAIL_NIGHTS - p.custody_nights)
+            tag += f" ({_fa(left)} شب تا حبس ابد)"
         rows.append(f"{icon} {p.name}{tag}")
     per_line = 3                                   # فهرستِ فشرده: سه نفر در هر خط
     grid = "\n".join("  ·  ".join(rows[i:i + per_line]) for i in range(0, len(rows), per_line))
-    alive = sum(1 for p in s.players.values() if p.alive)
-    return (f"📋 *وضعیت شهر — روز {_fa(s.day)} · {s.phase.value}*  ({_fa(alive)}/{_fa(len(rows))} زنده)\n"
+    alive = sum(1 for p in s.players.values() if p.in_game)    # حبس ابد = بیرون از بازی (یافته‌ی AI)
+    return (f"📋 *وضعیت شهر — روز {_fa(s.day)} · {s.phase.value}*  ({_fa(alive)}/{_fa(len(rows))} در بازی)\n"
             f"{grid}\n{DIV}\n" + clue_count(s))
 
 
@@ -315,7 +320,9 @@ def suspects_board(s: GameState) -> str:
     from .clues import trait_line
     rows = [f"  {'💀' if not p.alive else '⛓️' if p.custody is Custody.LIFE_JAIL else '👤'} "
             f"{p.name}: {trait_line(p.traits)}" for p in s.players.values() if getattr(p, "traits", None)]
-    return "👥 *مظنونان (مشخصاتِ ظاهری، عمومی):*\n" + "\n".join(rows)
+    from .clues import TRAITS, game_keys
+    legend = " · ".join(f"{TRAITS[k][0]} {TRAITS[k][1]}" for k in game_keys(s) if k in TRAITS)
+    return "👥 *مظنونان (مشخصاتِ ظاهری، عمومی):*\n" + "\n".join(rows) + f"\n  ↳ راهنما: {legend}"
 
 
 def clues_by_place(clues: List[Dict]) -> str:
@@ -395,7 +402,7 @@ def board(s: GameState) -> str:
             p = s.players[uid]
             bar = "🟥" * sure + "🟨" * open_
             lines.append(f"  {bar or '▫️'} {p.name} — ✅{sure} ❔{open_}  ({trait_line(p.traits)})")
-    lines += [DIV, "⚠️ سرنخِ راست حتماً به مجرم اشاره نمی‌کند (گزارش خبرنگار ممکن است درباره‌ی پزشک باشد)؛ "
+    lines += [DIV, "⚠️ سرنخِ راست حتماً به مجرم اشاره نمی‌کند (هر کس به صحنه سر زده باشد رد می‌گذارد، حتی پزشک)؛ "
               "و سرنخِ دروغ ممکن است عمداً به تو اشاره کند."]
     return "\n".join(lines)
 
@@ -599,9 +606,22 @@ ABILITY_TEXT = {
 }
 
 
-def action_panel(s: GameState, p, chosen=None, ab=None, targets=None, passed=False) -> str:
-    """متن پنل اکشن شبانه‌ی یک بازیکن. ab: توانایی مؤثر (جانشین قاتل «kill» دارد)."""
+def action_panel(s: GameState, p, chosen=None, ab=None, targets=None, passed=False, blocked=None) -> str:
+    """متن پنل اکشن شبانه‌ی یک بازیکن. ab: توانایی مؤثر (جانشین قاتل «kill» دارد).
+    blocked: نام → چرا امشب هدفِ مجاز نیست (بازداشت، دو شب پیاپی، هم‌تیمی…)."""
     ab = ROLES[p.role].ability if ab is None else ab
+    from .models import Phase as _P
+    if not p.in_game:                     # مرده/حبس ابد: «شبِ بعد بزن» به او دروغ بود (یافته‌ی AI)
+        return (f"{ROLES[p.role].emoji} *{p.role}*\n{DIV}\n👻 از بازی بیرونی؛ دیگر اکشن شبانه نداری. "
+                "تماشا کن، ولی در گروه حرف نزن.")
+    if s.phase in (_P.NIGHT, _P.INTERROGATION) and p.in_game and not p.free and ab != "hunter":
+        if p.uid == s.suspect_uid or p.custody is Custody.INTERROGATION:
+            return (ribbon("🔦", f"اتاق بازجویی — شب {_fa(s.day)}") + "\nدر بازجویی هستی؛ امشب اکشن شبانه نداری.\n"
+                    "🛡️ «دفاع من» را برای گروه بفرست و به پرسش‌های بازجو با «🗣️ جواب به بازجو» جواب بده.")
+        from .config import TEMP_JAIL_NIGHTS
+        left = max(1, TEMP_JAIL_NIGHTS - p.custody_nights)
+        return (ribbon("🔒", f"حبس موقت — شب {_fa(s.day)}") + "\nدر حبس موقتی؛ اکشن، رای و حرف نداری.\n"
+                f"⏳ {_fa(left)} شب تا حبس ابد؛ فقط تاییدِ بی‌گناهی توسط بازجو آزادت می‌کند.")
     if ab == "hunter":
         title, ask = "🏹 شلیک آخر", "اگر کشته شوی یا حبس ابد بگیری، چه کسی را با خودت می‌بری؟"
     elif not ab:
@@ -625,8 +645,12 @@ def action_panel(s: GameState, p, chosen=None, ab=None, targets=None, passed=Fal
         done = "\n\n🙅 تصمیم فعلی: امشب کاری نمی‌کنی (تا سحر می‌توانی هدف بزنی)"
     elif ab not in ("hunter",) and not chosen and targets:
         done += "\n\n⏳ شب منتظرِ تصمیمِ توست: هدف بزن یا «🙅 امشب کاری نمی‌کنم»."
+    if blocked:
+        done += "\n\n🚫 *امشب نمی‌شود:* " + "؛ ".join(f"{n} ({why.rstrip('.')})" for n, why in list(blocked.items())[:5])
+    if ab == "protect" and not getattr(p, "self_saved", False) and targets and p.uid in targets:
+        done += "\n💉 خودت را فقط *یک بار* در کلِ بازی می‌توانی نجات بدهی."
     if targets is not None and not targets:
-        done += ("\n\n😶 امشب هدفِ مجازی نداری: بقیه یا در بازداشت‌اند (در امان)، یا هم‌تیمی‌ات‌اند، "
+        done += ("\n\n😶 امشب هدفِ مجاز نداری: بقیه یا در بازداشت‌اند (در امان)، یا هم‌تیمی‌ات‌اند، "
                  "یا قید «دو شب پیاپی» جلویت را گرفته. منتظرت نمی‌مانیم.")
     return (ribbon(title.split(" ", 1)[0], f"{title.split(' ', 1)[-1]} — شب {_fa(s.day)}") + f"\n{ask}{done}")
 
@@ -639,7 +663,7 @@ def action_kb(s: GameState, p, targets: List[int], chosen=None, passed=False, of
     btns = [(("✅ " if t == chosen else "👉 ") + s.players[t].name, f"{cmd}:{t}") for t in targets]
     rows = [btns[i:i + 2] for i in range(0, len(btns), 2)]          # دو هدف در هر ردیف
     if not rows:
-        rows = [[("— امشب هدفِ مجازی نداری —", "notes")]]
+        rows = []                     # دکمه‌ی بی‌کارِ «هدف نداری» دفترچه را باز می‌کرد (یافته‌ی بازیکن‌های AI)
     elif cmd == "act":
         rows.append([(("✅ " if passed else "") + "🙅 امشب کاری نمی‌کنم", "pass")])
     if officer:                     # بازجوی شبِ بازجویی: ابزارش همین‌جا در پیوی (نه روی کارتِ گروه)
@@ -673,7 +697,7 @@ def timeline(s: GameState) -> str:
         if i < d or not night:
             steps.append(f"☀️{_fa(i)}")
     steps[-1] += "▶️"
-    return "📅 " + " ".join(steps[-6:])
+    return "📅 " + ("… " if len(steps) > 6 else "") + " ".join(steps[-6:])
 
 
 def clock_text(g, detail: bool = False, head: bool = True) -> str:
@@ -703,7 +727,8 @@ def clock_text(g, detail: bool = False, head: bool = True) -> str:
             lines.append("🤫 نقش‌ها در پیوی تصمیم می‌گیرند · صبح وقتی همه تصمیم گرفتند خودش می‌رسد")
         elif s.phase is Phase.DISCUSSION:
             n, need = len(getattr(s, "ready_vote", []) or []), g.ready_vote_need()
-            lines.append(f"✋ {_fa(n)}/{_fa(need)} آماده‌ی رای (با اکثریت، رای‌گیری خودش شروع می‌شود)")
+            voters = sum(1 for p in s.alive_players() if p.can_vote)
+            lines.append(f"✋ {_fa(n)} نفر آماده‌ی رای — با {_fa(need)} نفر از {_fa(voters)} رای‌گیری خودش شروع می‌شود")
         elif s.phase in (Phase.VOTE, Phase.JURY):
             box = s.votes if s.phase is Phase.VOTE else s.jury_votes
             voters = [p for p in s.alive_players() if p.can_vote]
@@ -757,7 +782,9 @@ def personal_panel(g, p) -> str:
     state = "💀 کشته شده‌ای" if not p.alive else (
         "🟢 آزاد" if p.custody is Custody.FREE else f"{CUSTODY_ICON[p.custody]} {p.custody.value}")
     lines.append(f"وضعیت: {state}")
-    if s.phase in (Phase.NIGHT, Phase.INTERROGATION) and p.in_game and p.free and rd:
+    if not p.in_game:
+        lines.append("👻 از بازی بیرونی: تماشا کن، ولی در گروه حرف نزن و رای نده.")
+    elif s.phase in (Phase.NIGHT, Phase.INTERROGATION) and p.in_game and p.free and rd:
         ab = g.ability_of(p)
         if ab in ("", "hunter"):
             lines.append("🌙 امشب اکشنی نداری؛ صبح بحث کن.")
@@ -777,7 +804,10 @@ def personal_panel(g, p) -> str:
     elif s.phase is Phase.VOTE and p.can_vote:
         v = s.votes.get(p.uid)
         lines.append("🗳️ رای تو: " + ("ممتنع" if v == 0 else s.players[v].name if v else "هنوز نداده‌ای"))
-    lines.append(f"➡️ {g.next_step()}")
+    if p.can_speak:                       # «رای بدهید» به زندانی/مرده نه (یافته‌ی بازیکن‌های AI)
+        lines.append(f"➡️ {g.next_step()}")
+    elif p.in_game:
+        lines.append("➡️ در بازداشتی: صبر کن تا تکلیفت روشن شود.")
     return "\n".join(lines)
 
 

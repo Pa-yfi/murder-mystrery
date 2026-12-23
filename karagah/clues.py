@@ -111,11 +111,16 @@ def false_clue(s, culprit: Optional[int], rng: random.Random, source: str, place
                 return new_clue(s, trait=k, value=mark[k], genuine=False, source=source,
                                 about=framed, place=place, note=note, rng=rng)
         return None
-    for k in keys:
-        wrong = [v for v in TRAITS[k][2] if not taken(k, v)]
-        if wrong:
-            return new_clue(s, trait=k, value=rng.choice(wrong), genuine=False, source=source,
-                            about=None, place=place, note=note, rng=rng)
+    # یافته‌ی بازیکن‌های AI: سرنخِ دروغی که با هیچ مظنونی جور نیست از همان لحظه‌ی اول لو می‌رود.
+    # اول مشخصه‌ای که یک بی‌گناهِ زنده دارد (گمراه‌کننده)، فقط اگر نشد هر مقدارِ دیگر.
+    innocents = [p.traits for p in s.alive_players() if p.uid not in {culprit, *avoid}]
+    for decoy_only in (True, False):
+        for k in keys:
+            wrong = [v for v in TRAITS[k][2] if not taken(k, v)
+                     and (not decoy_only or any(t.get(k) == v for t in innocents))]
+            if wrong:
+                return new_clue(s, trait=k, value=rng.choice(wrong), genuine=False, source=source,
+                                about=None, place=place, note=note, rng=rng)
     return None
 
 

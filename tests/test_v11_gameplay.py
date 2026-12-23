@@ -56,7 +56,9 @@ def test_majority_ready_opens_the_vote_early_and_each_tap_is_a_popup():
         r = handle("readyvote", CHAT, u)
         assert r["ok"] and r["toast"].startswith("✋") and g.s.phase is Phase.DISCUSSION
     view = bot.clock_view(CHAT)
-    assert f"{need - 1}/{need}".translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")) in view["text"]
+    fa = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+    assert f"{need - 1}".translate(fa) + " نفر آماده‌ی رای" in view["text"]
+    assert f"با {need}".translate(fa) + " نفر از " + f"{len(voters)}".translate(fa) in view["text"]
     r = handle("readyvote", CHAT, voters[need - 1])              # نفرِ اکثریت
     assert g.s.phase is Phase.VOTE and r.get("card") and "رای‌گیری" in r["text"]
     assert not r.get("toast")                                     # کارتِ رای به گروه می‌رود، نه پیامِ شناور
@@ -91,9 +93,10 @@ def _vote_one(g, target_uid, anon=True):
     g.s.vote_anon = anon
     handle("vote", CHAT, 1)
     voters = [p.uid for p in g.s.alive_players() if p.can_vote]
-    for v in voters:
-        handle("castvote", CHAT, v, arg=str(target_uid if v != target_uid else 0))
-    return handle("closevote", CHAT, 1)
+    r = None
+    for v in voters:                                     # آخرین رای خودش رای‌گیری را می‌بندد (۱۱.۲)
+        r = handle("castvote", CHAT, v, arg=str(target_uid if v != target_uid else 0))
+    return r
 
 
 def test_vote_breakdown_is_announced_and_names_voters_only_when_open():
@@ -224,3 +227,161 @@ def test_hunter_shot_lands_on_a_target_sentenced_to_life_the_same_dawn():
     assert hunter.custody is Custody.LIFE_JAIL and hunter.alive
     assert not tgt.alive and t_uid in r["killed"]
     assert any(l.startswith("🏹") and tgt.name in l for l in g.s.log)
+
+
+# ── یافته‌های بازیکن‌های هوش مصنوعی (۶ agent در میزِ زنده) ─────────────────
+def test_button_errors_become_popups_and_personal_screens_go_private():
+    g = _started()
+    _to_discussion(g)
+    r = handle("vote", CHAT, 2)                                     # غیرمیزبان پیش از نیمه‌ی مهلت
+    assert not r["ok"] and r.get("toast") and r.get("alert")
+    assert handle("board", CHAT, 2).get("personal")                 # پرونده در پیوی، نه در گروه
+    assert handle("lab", CHAT, 2).get("personal")
+    assert not handle("discuss", CHAT, 1).get("personal")          # اعلامِ عمومی همان گروه می‌ماند
+
+
+def test_interrogation_question_is_not_cut_and_prompt_answers_skip_the_rate_limit():
+    g = _started()
+    _to_discussion(g)
+    target = next(p for p in g.s.alive_players() if p.can_speak and p.uid not in (1, g.s.officer_uid))
+    _vote_one(g, target.uid)
+    off = g.s.officer_uid
+    long_q = "دیشب دقیقاً کجا بودی و قهوه خوردی یا نه؟ چرا اول گفتی اونجا نبودم؟"
+    old = bot.RATE_LIMIT_ENABLED
+    bot.RATE_LIMIT_ENABLED = True
+    try:
+        handle("ask", CHAT, off)                                    # دکمه
+        r = handle("ask", CHAT, off, arg=long_q)                    # بلافاصله متن
+    finally:
+        bot.RATE_LIMIT_ENABLED = old
+    assert r["ok"], r["text"]
+    dm = [m for m in r["outbox"] if m["chat"] == target.uid]
+    assert dm and long_q in dm[-1]["text"]                          # کامل، نه ۳۲ نویسه
+
+
+def test_vote_closes_itself_when_everyone_has_voted():
+    g = _started()
+    _to_discussion(g)
+    target = next(p for p in g.s.alive_players() if p.can_speak and p.uid != 1)
+    r = _vote_one(g, target.uid)
+    assert g.s.phase is not Phase.VOTE and "🧾" in r["text"]
+
+
+def test_night_panel_explains_missing_targets_and_detention():
+    from karagah.models import Custody
+    g = _started()
+    doc = next((p for p in g.s.alive_players() if g.ability_of(p) == "protect"), None)
+    other = next(p for p in g.s.alive_players() if doc and p.uid != doc.uid)
+    if doc is None:
+        pytest.skip("این ترکیب پزشک ندارد")
+    other.custody = Custody.TEMP_JAIL
+    r = handle("act", CHAT, doc.uid)
+    assert "امشب نمی‌شود" in r["text"] and other.name in r["text"]
+    assert "مجازی" not in r["text"] and "— امشب" not in str(r["keyboard"])
+    doc.custody = Custody.INTERROGATION
+    r = handle("act", CHAT, doc.uid)
+    assert "در بازجویی هستی" in r["text"]
+    doc.custody = Custody.TEMP_JAIL
+    r = handle("act", CHAT, doc.uid)
+    assert "حبس موقتی" in r["text"] and "حبس ابد" in r["text"] and "دفاع" not in r["text"]
+
+
+def test_failed_attack_is_told_to_the_attacker_and_the_survivor():
+    g = _started()
+    killer = next(p for p in g.s.alive_players() if g.ability_of(p) == "kill")
+    victim = next(p for p in g.s.alive_players() if p.uid in g.legal_targets(killer.uid))
+    g.night_action(killer.uid, victim.uid)
+    saver = next(p for p in g.s.alive_players() if p.uid not in (killer.uid, victim.uid))
+    g.s.night_actions[f"protect:{saver.uid}"] = victim.uid      # نجات‌یافته
+    g.resolve_night()
+    if victim.alive:
+        assert any(n.startswith("❌") and victim.name in n for n in killer.notes)
+        assert any(n.startswith("🛡️") for n in victim.notes)
+
+
+def test_dead_and_jailed_players_are_muted_in_the_group():
+    from karagah.models import Custody
+    g = _started()
+    a, b, c = list(g.s.players.values())[1:4]
+    assert bot.muted_reason(CHAT, a.uid) is None
+    a.alive = False
+    b.custody = Custody.TEMP_JAIL
+    assert "مرده" in bot.muted_reason(CHAT, a.uid)
+    assert "حبس موقت" in bot.muted_reason(CHAT, b.uid)
+    assert bot.muted_reason(CHAT, c.uid) is None
+    assert "اکشن شبانه نداری" in handle("act", CHAT, a.uid)["text"]     # نه «شبِ بعد بزن»
+
+
+def test_false_clues_point_at_an_innocent_suspect_not_at_nobody():
+    import random as _r
+    from karagah import clues as C
+    for seed in range(40):
+        GAMES.clear(); bot.CARDS.clear()
+        g = _started(n=6, case=str(1 + seed % 40))
+        killer = next(p for p in g.s.alive_players() if g.ability_of(p) == "kill")
+        team = [p.uid for p in g.s.alive_players() if p.align is Align.KILLER]
+        c = C.false_clue(g.s, killer.uid, _r.Random(seed), "herring", avoid=team)
+        if c is None:
+            continue
+        holders = [p for p in g.s.alive_players() if C.matches(p, c)]
+        assert holders and all(p.uid not in team for p in holders), (seed, c["text"])
+
+
+def test_game_end_reveals_roles_by_itself_and_counts_lifers_out():
+    from karagah.models import Custody
+    g = _started()
+    p = list(g.s.players.values())[2]
+    p.custody = Custody.LIFE_JAIL
+    assert f"({len(g.s.players) - 1}".translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")) in ui.status_board(g.s)
+    # همه‌ی قاتل‌ها بیرون → بازی در همان سحر تمام می‌شود و نتیجه خودش می‌آید
+    for q in g.s.alive_players():
+        if q.align is Align.KILLER:
+            q.alive = False
+    r = handle("dawn", CHAT)
+    assert g.s.phase is Phase.END
+    assert any("🎭" in m["text"] and "نقش" in m["text"] for m in r.get("outbox", []) if m["chat"] == CHAT)
+
+
+def test_rematch_and_scenario_choice_reuse_the_lobby_card():
+    g = _started()
+    for q in g.s.alive_players():
+        if q.align is Align.KILLER:
+            q.alive = False
+    handle("dawn", CHAT)
+    bot.LAST_ROSTER[CHAT] = [(p.uid, p.name) for p in g.s.players.values()]
+    r = handle("rematch", CHAT, 1)
+    assert r.get("clock")                                         # همین پیام کارتِ لابی است؛ کارتِ دوم نه
+    r = handle("scenario", CHAT, 1, arg="chaos")
+    assert r.get("clock") and r.get("edit")
+
+
+def test_timeline_marks_folded_early_steps():
+    g = _started()
+    g.s.day = 5
+    assert ui.timeline(g.s).startswith("📅 … ")
+
+
+def test_interrogation_tells_never_repeat_or_contradict():
+    from karagah import dialogue
+    g = _started()
+    for p in g.s.players.values():
+        for day in range(1, 30):
+            prof = dialogue.tell_profile(p, day)
+            assert len(prof) == len(set(prof)) == 3
+            assert not any(set(pair) <= set(prof) for pair in map(tuple, dialogue.OPPOSITE))
+
+
+def test_all_buttons_menu_shows_only_what_works_for_this_player_now():
+    from karagah import menus
+    g = _started()
+    villager = next(p for p in g.s.alive_players() if p.uid != 1 and p.uid != g.s.officer_uid)
+    play = set(_cbs(handle("group", CHAT, villager.uid, arg="play")["keyboard"]))
+    assert {"act", "pass"} <= play and not play & {"join", "startgame", "dawn", "closevote", "end"}
+    villager.alive = False
+    play = set(_cbs(handle("group", CHAT, villager.uid, arg="play")["keyboard"]))
+    assert not play & {"act", "pass", "readyvote"}
+    inter = set(_cbs(handle("group", CHAT, villager.uid, arg="interro")["keyboard"]))
+    assert not inter & {"verdict", "hints", "ask", "clear"}
+    # بیرون از بازی (یا بی‌بازی) همه‌چیز مثل قبل فهرست می‌شود
+    full = set(_cbs(menus.group_kb("play")))
+    assert {"join", "startgame", "act"} <= full

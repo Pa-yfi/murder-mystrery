@@ -101,7 +101,7 @@ def all_buttons() -> List[str]:
     return [cb for _k, _t, items in GROUPS for _label, cb in items]
 
 
-def commands_menu(admin: bool = True) -> Dict:
+def commands_menu(admin: bool = False) -> Dict:
     rows = [[(title, f"group:{key}")] for key, title, _items in GROUPS if admin or key != "admin"]
     return kb(rows + [[HOME]])
 
@@ -112,9 +112,73 @@ def commands_screen() -> str:
             "\nهر دکمه‌ای که ورودی بخواهد، خودش فهرست انتخاب‌ها را نشان می‌دهد.")
 
 
-def group_kb(key: str) -> Dict:
+def group_kb(key: str, g=None, uid: int = 0) -> Dict:
+    """دسته‌ای از «همه‌ی دکمه‌ها». با بازیِ جاری فقط دکمه‌هایی که برای این بازیکن همین حالا معنا دارند
+    (یافته‌ی ۵ از ۶ بازیکنِ AI: مرده‌ها «ورود به لابی»، «پایان شب» و پنلِ حکم را هم می‌دیدند)."""
     items = next(items for k, _t, items in GROUPS if k == key)
+    if g is not None:
+        items = [it for it in items if relevant(it[1], g, uid)] or items[:0]
     return kb(_pairs(items) + [[BACK, HOME]])
+
+
+_LOBBY_ONLY = {"join", "leave", "ready", "startgame", "scenario"}
+_TABLE_START = {"new", "blitz"}
+
+
+def relevant(cb: str, g, uid: int) -> bool:
+    """آیا این دکمه برای این بازیکن در این لحظه کاری می‌کند؟ (فیلترِ نمایش؛ قاعده‌ها همچنان در موتور)"""
+    s = g.s
+    ph = s.phase
+    p = s.players.get(uid)
+    live = ph not in (Phase.LOBBY, Phase.END)
+    night = ph in (Phase.NIGHT, Phase.INTERROGATION)
+    if cb in _LOBBY_ONLY:
+        return ph is Phase.LOBBY
+    if cb in _TABLE_START or cb in ("rematch",):
+        return not live or uid == g.owner
+    if cb == "end":
+        return ph is Phase.END
+    if not live:
+        return cb not in {"act", "pass", "dawn", "discuss", "readyvote", "vote", "closevote", "hints", "ask",
+                          "answer", "verdict", "clear", "defense", "jury", "closejury", "sos", "team", "expose",
+                          "hunter", "lab", "interp", "will", "note", "pause", "resume", "host", "voteanon"}
+    in_game = bool(p and p.in_game)
+    officer = uid == s.officer_uid
+    if cb in ("act", "pass"):
+        return night and in_game
+    if cb == "dawn":
+        return False                                   # شب را تصمیمِ همه یا مهلت می‌بندد
+    if cb == "discuss":
+        return ph is Phase.MORNING
+    if cb in ("readyvote",):
+        return ph is Phase.DISCUSSION and bool(p and p.can_vote)
+    if cb == "vote":
+        return ph is Phase.DISCUSSION and uid == g.owner
+    if cb == "closevote":
+        return ph is Phase.VOTE and uid == g.owner
+    if cb in ("hints", "ask"):
+        return officer and s.suspect_uid is not None and in_game
+    if cb in ("answer", "defense"):
+        return uid == s.suspect_uid
+    if cb in ("verdict", "clear"):
+        return officer and ph is Phase.MORNING
+    if cb == "jury":
+        return ph is Phase.MORNING and s.suspect_uid is not None and bool(p and p.can_vote)
+    if cb == "closejury":
+        return ph is Phase.JURY
+    if cb == "sos":
+        return not night and bool(p and p.can_vote)
+    if cb == "team":
+        return bool(g.teammates(uid))
+    if cb == "expose":
+        return night and bool(p and p.role == "کارآگاه" and p.free)
+    if cb == "hunter":
+        return bool(p and p.role == "شکارچی" and in_game)
+    if cb in ("will", "note", "lab", "interp", "myrole", "rolecard", "abilities"):
+        return in_game or cb in ("myrole", "rolecard", "abilities")
+    if cb in ("pause", "resume", "host", "voteanon"):
+        return uid == g.owner
+    return True
 
 
 def group_title(key: str) -> str:
@@ -179,7 +243,7 @@ def abilities_text(g, p) -> str:
     lines.append(DIV)
 
     if p.custody is Custody.LIFE_JAIL or not p.alive:
-        lines.append("⛓️ از بازی بیرونی؛ فقط تماشا.")
+        lines.append(("💀" if not p.alive else "⛓️") + " از بازی بیرونی؛ فقط تماشا.")
         return "\n".join(lines)
     if p.custody is Custody.TEMP_JAIL:
         lines.append("🔒 در حبس موقتی: نه اکشن شبانه، نه رای، نه حرف.")
@@ -217,7 +281,8 @@ def abilities_text(g, p) -> str:
     if p.uid == s.officer_uid:
         now.append("🔦 تو بازجویی؛ حکم حبس موقت با توست.")
     if p.uid == g.owner:
-        now.append("👑 میزبانی: توقف/ادامه، انتقال میزبانی، شروع بازی.")
+        now.append("👑 میزبانی: شروع بازی." if s.phase is Phase.LOBBY
+                   else "👑 میزبانی: توقف/ادامه و انتقال میزبانی.")
 
     lines.append("*همین حالا:*")
     lines += [f"  • {x}" for x in now]
@@ -275,7 +340,7 @@ def player_kb(s: GameState, cmd: str, exclude=(), only_custody=None) -> Dict:
             continue
         items.append((f"👤 {p.name}", f"{cmd}:{p.uid}"))
     if not items:
-        return kb([[("— کسی در دسترس نیست —", "commands")], [BACK, HOME]])
+        return kb([[BACK, HOME]])                 # «کسی در دسترس نیست» در متن؛ دکمه‌ی بی‌ربط نه
     return kb(_pairs(items) + [[BACK, HOME]])
 
 

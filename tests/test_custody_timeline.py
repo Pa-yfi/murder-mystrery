@@ -68,10 +68,9 @@ def test_jury_acquittal_returns_to_day_not_night():
     jurors = [p.uid for p in g.s.alive_players() if p.uid != target][:2]
     handle("jury", chat, jurors[0])
     handle("jury", chat, jurors[1])
-    for u in [p.uid for p in g.s.alive_players() if p.can_vote]:
-        handle("juryvote", chat, u, arg="1")
-    r = handle("closejury", chat, jurors[0])
-    assert "تبرئه" in r["text"]
+    # نسخه ۱۱.۲: وقتی همه رای دادند، رای‌گیری/هیئت منصفه خودش بسته می‌شود؛ نتیجه در پاسخِ آخرین رای است
+    texts = [handle("juryvote", chat, u, arg="1")["text"] for u in [p.uid for p in g.s.alive_players() if p.can_vote]]
+    assert any("تبرئه" in t for t in texts)
     assert g.s.players[target].custody is Custody.FREE
     assert g.s.phase is not Phase.NIGHT            # شب دوباره تکرار نمی‌شود
     assert g.s.day == day_before

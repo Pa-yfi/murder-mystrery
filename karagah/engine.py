@@ -440,7 +440,7 @@ class Game:
                 s.grace_day = s.day
                 sec = NIGHT_GRACE_SECONDS // 2 if self.blitz else NIGHT_GRACE_SECONDS
                 s.deadline = _time.time() + sec
-                s.log.append("⏳ مهلت شب تمام شد ولی هنوز کسی تصمیم نگرفته؛ فرصتِ اضافه.")
+                s.log.append("⏳ مهلت شب تمام شد ولی هنوز همه تصمیم نگرفته‌اند؛ فرصتِ اضافه.")
                 return {"kind": "grace", "pending": pending, "left": sec}
             for u in pending:                      # فرصت هم تمام شد: «کاری نکرد»
                 s.night_actions[f"_pass:{u}"] = 0
@@ -493,7 +493,7 @@ class Game:
             return "رای بدهید (یا ممتنع)، بعد «📊 بستن رای‌گیری»"
         if ph is Phase.JURY:
             return "هیئت منصفه رای بدهد، بعد «📊 نتیجه»"
-        return "بازی تمام شده — «🏁 پایان» نقش‌ها را نشان می‌دهد"
+        return "🏁 بازی تمام شد — نتیجه و نقشِ همه در پیامِ بعدی"
 
     def _committed_actions(self) -> Dict[str, Dict[int, int]]:
         """اکشن‌های واقعیِ امشب: {ability: {actor_uid: target}}.
@@ -524,9 +524,11 @@ class Game:
         for victim in killed:
             n = len(visitors.get(victim, []))
             if n:
+                who = self.s.players[victim].name
                 self.s.traces.append(
-                    f"🐾 دیشب {n} نفر به {self.s.players[victim].name} سر زدند "
-                    "(قاتل بین آن‌هاست — ولی پزشک و نگهبان هم سر می‌زنند).")
+                    f"🐾 دیشب فقط یک نفر به {who} سر زد (شاید قاتل بود — ولی پزشک و نگهبان هم سر می‌زنند)."
+                    if n == 1 else
+                    f"🐾 دیشب {n} نفر به {who} سر زدند (قاتل بین آن‌هاست — ولی پزشک و نگهبان هم سر می‌زنند).")
 
         # هم‌مکانی: هر دو نفری که یک هدف داشتند، خصوصی همدیگر را می‌بینند
         for tgt, who in visitors.items():
@@ -677,7 +679,8 @@ class Game:
             t = s.players[tgt]
             if tgt not in protected and tgt not in attacked and t.free:
                 attacked.append(tgt)
-        if s.night_event.startswith("طوفان") and attacked:
+        storm_hit = bool(s.night_event.startswith("طوفان") and attacked)
+        if storm_hit:
             s.log.append("⛈️ طوفان راه‌ها را بست؛ حمله‌ی امشب ناکام ماند.")
             attacked = []
         storm = s.night_event.startswith("طوفان")
@@ -694,6 +697,16 @@ class Game:
                 poisoned.append(tgt)
                 s.log.append(f"☠️ {s.players[tgt].name} بر اثر سم از پا درآمد.")
         killed = self._eliminate(attacked)
+        # بازیکن‌های هوش مصنوعی: قاتل نمی‌فهمید حمله‌اش گرفت یا نه، و قربانیِ نجات‌یافته هیچ خبری نداشت
+        for actor, tgt in acts.get("kill", {}).items():
+            a, t = s.players[actor], s.players[tgt]
+            if tgt in killed:
+                a.notes.append(f"🔪 شب {s.day}: {t.name} از پا درآمد.")
+            elif t.alive:
+                why = " (طوفان راه‌ها را بسته بود)" if storm_hit else ""
+                a.notes.append(f"❌ شب {s.day}: حمله به {t.name} ناکام ماند؛ جان سالم به در برد{why}.")
+                if t.free:
+                    t.notes.append(f"🛡️ شب {s.day}: دیشب کسی به تو حمله کرد، ولی زنده ماندی.")
         new_clues = self._make_clues(acts, killed, poisoned)
         # نسخه ۶: گشتِ صبحگاهی — هر مکانی که قبلاً سرنخ داشته امروز یک جزئیاتِ تازه نشان می‌دهد
         from . import scenes
@@ -889,7 +902,8 @@ class Game:
                         self.s.pending_jail.remove(p.uid)
                     if p.role == "سپر بلا":
                         self.s.goat_jailed_alive = True
-                    self.s.log.append(f"⛓️ {p.name} حبس ابد گرفت (نقشش فاش نمی‌شود).")
+                    self.s.log.append(f"⛓️ {p.name} حبس ابد گرفت: {self.temp_jail_nights} شب حبس موقت گذشت و "
+                                      "بازجو تبرئه‌اش نکرد. از بازی بیرون است (نقشش فاش نمی‌شود).")
                     life.append(p.uid)
         return life
 
@@ -1063,7 +1077,8 @@ class Game:
         sus = self.s.players[self.s.suspect_uid]
         sus.stress += 5
         self.s.questions[sus.uid] = question[:200]
-        tell = dialogue.interrogation_hints(sus, self.s.day + len(sus.qa) + len(question), n=1)[0]
+        prof = dialogue.tell_profile(sus, self.s.day)       # همان رفتاری که «🔦 سرنخ‌ها» نشان می‌دهد
+        tell = prof[(len(sus.qa) + len(question)) % len(prof)]
         return f"📨 پرسش به متهم ({sus.name}) رسید؛ منتظر جوابش باش.\n👀 واکنش فوری: {tell}"
 
     def answer(self, uid: int, text: str) -> Tuple[str, bool]:
@@ -1086,7 +1101,8 @@ class Game:
         self.s.suspect_uid = None
         self.s.questions.clear()                 # پرسشِ بی‌جوابِ متهمِ قبلی دیگر معنایی ندارد
         self.s.defense_text = ""
-        msg = (f"{why}: 🔒 {p.name} به حبس موقت رفت ({_fa(self.temp_jail_nights)} شب). آزادی‌اش فقط با "
+        msg = (f"{why}: 🔒 {p.name} به حبس موقت رفت ({_fa(self.temp_jail_nights)} شب؛ اگر تا آن موقع تبرئه نشود "
+               f"حبس ابد می‌گیرد و از بازی بیرون می‌رود). آزادی‌اش فقط با "
                "تایید بی‌گناهی توسط بازجو، آن هم وقتی متهم جدیدی وارد بازجویی شده باشد.")
         self.s.log.append(msg)
         self.s.phase = Phase.MORNING
@@ -1394,8 +1410,11 @@ class Game:
 
     # ---------------- ایده ۱۴/۱۷: بازسازی و MVP ----------------
     def reconstruction(self) -> str:
-        tail = self.s.log[-12:]
-        return "🎬 بازسازی پرونده:\n" + "\n".join(f"  • {l}" for l in tail)
+        keys = ("🌙 شب", "🔦", "⚖️", "⛓️", "☠️", "🏹", "💔", "🧪 نتیجه", "📜 وصیت", "⚰️", "⛈️")
+        story = [l for l in self.s.log if l.startswith(keys) and "کشته‌ها — هیچ‌کس" not in l] or self.s.log
+        if len(story) > 30:                   # خیلی بلند: اول و آخرِ ماجرا، با نشانه‌ی جاافتاده
+            story = story[:12] + ["…"] + story[-17:]
+        return "🎬 بازسازی پرونده:\n" + "\n".join(f"  • {l}" for l in story)
 
     # ---------------- بهبود ۶: پایانِ قابل‌فهم ----------------
     def ending_report(self) -> str:

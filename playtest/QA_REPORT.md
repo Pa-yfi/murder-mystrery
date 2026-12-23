@@ -7,23 +7,23 @@
 
 | گونه‌ی آزمون | نتیجه | زمان (ث) | خلاصه |
 |---|---|---|---|
-| Unit & Integration | ✅ | 8.11 | pytest: 427 passed, 1 skipped, 3 warnings in 7.58s |
-| Smoke & Sanity | ✅ | 0.22 | modules: 17 |
-| Functional & Gameplay | ✅ | 2.44 | games: 21 |
-| Regression (chaos players) | ✅ | 2.23 | chaos_games_finished: 21/21 |
-| Performance | ✅ | 10.78 | handle_calls: 3485 |
-| Soak / Longevity | ✅ | 60.38 | games_per_run: 300 |
-| Network & Multiplayer | ✅ | 2.37 | concurrent_vote_calls: 6000 |
-| Platform & Compatibility | ✅ | 1.82 | messages_checked: 2277 |
-| Automated gameplay & balance | ✅ | 27.0 | games: 1260 |
-| Localization & I18n | ✅ | 0.63 | messages_scanned: 1770 |
-| Playtest & UX | ✅ | 1.28 | presses_total: 2756 |
+| Unit & Integration | ✅ | 7.5 | pytest: 439 passed, 1 skipped, 3 warnings in 7.05s |
+| Smoke & Sanity | ✅ | 0.24 | modules: 17 |
+| Functional & Gameplay | ✅ | 2.19 | games: 21 |
+| Regression (chaos players) | ✅ | 1.96 | chaos_games_finished: 21/21 |
+| Performance | ✅ | 13.01 | handle_calls: 3279 |
+| Soak / Longevity | ✅ | 57.17 | games_per_run: 300 |
+| Network & Multiplayer | ✅ | 1.22 | concurrent_vote_calls: 6000 |
+| Platform & Compatibility | ✅ | 1.71 | messages_checked: 2082 |
+| Automated gameplay & balance | ✅ | 23.97 | games: 1260 |
+| Localization & I18n | ✅ | 0.66 | messages_scanned: 1706 |
+| Playtest & UX | ✅ | 1.21 | presses_total: 2533 |
 
 ## ✅ Unit & Integration
 _pytest: منطقِ خالص (واحد) + ربات/موتور/SQLite/آداپتور با هم (یکپارچگی)_
 
-- **pytest:** 427 passed, 1 skipped, 3 warnings in 7.58s
-- **tests_passed:** 427
+- **pytest:** 439 passed, 1 skipped, 3 warnings in 7.05s
+- **tests_passed:** 439
 - **test_files:** 23
 
 ## ✅ Smoke & Sanity
@@ -39,8 +39,8 @@ _دود: import، ساختِ برنامه، همه‌ی اندپوینت‌ها�
 _agentهایی که Markdownها را خوانده‌اند و فقط با دکمه بازی می‌کنند؛ داورِ مستقل_
 
 - **games:** 21
-- **button_presses:** 4361
-- **referee_checks_passed:** 1817
+- **button_presses:** 4278
+- **referee_checks_passed:** 1804
 - **referee_findings:** 0
 
 ## ✅ Regression (chaos players)
@@ -51,27 +51,27 @@ _بازیکن‌های شلوغ‌کار: هر دکمه در هر لحظه، /st
 ## ✅ Performance
 _کارایی: تأخیرِ هر تپ، دورِ تایمر با ۲۰۰ میز، اسنپ‌شات_
 
-- **handle_calls:** 3485
-- **handle_ms_p50/p95/p99:** 0.24 / 0.86 / 1.27
-- **slowest_cmds_p99_ms:** startgame 1.7, act 1.3, pass 1.2, closevote 0.9, closejury 0.6
-- **handle_ms_on_disk_p50/p95/p99:** 2.15 / 4.42 / 8.22
-- **db_file_kb:** 264.0
-- **timer_round_200_tables_s:** 0.021
-- **timer_round_200_tables_on_disk_s:** 0.004
-- **snapshot_kb:** 18.9
-- **snapshot_save_ms:** 0.06
-- **board_render_ms:** 0.11
-- **board_chars:** 2468
+- **handle_calls:** 3279
+- **handle_ms_p50/p95/p99:** 0.22 / 0.93 / 1.31
+- **slowest_cmds_p99_ms:** startgame 1.5, act 1.4, closevote 1.2, pass 1.1, vote 0.5
+- **handle_ms_on_disk_p50/p95/p99:** 2.49 / 5.60 / 8.90
+- **db_file_kb:** 272.0
+- **timer_round_200_tables_s:** 0.027
+- **timer_round_200_tables_on_disk_s:** 0.005
+- **snapshot_kb:** 19.7
+- **snapshot_save_ms:** 0.07
+- **board_render_ms:** 0.13
+- **board_chars:** 2406
 
 ## ✅ Soak / Longevity
 _ماندگاری: هزاران بازی در یک پروسه، با و بدون پاک‌سازی_
 
 - **games_per_run:** 300
-- **without_gc: MB / GAMES / _LAST_CALL / snapshots:** 12.6 / 300 / 7241 / 300
-- **with_gc: MB / GAMES / _LAST_CALL / snapshots:** 2.0 / 50 / 5 / 50
-- **peak_growth_second_vs_first_half (with gc):** 0%
-- **leak_per_game_without_gc_KB:** 42.9
-- **memory_curve_MB (with gc):** 1.1 → 0.4 → 1.6 → 0.8 → 2.0 → 1.2 → 0.5 → 1.6 → 0.8 → 2.0
+- **without_gc: MB / GAMES / _LAST_CALL / snapshots:** 12.9 / 300 / 6970 / 300
+- **with_gc: MB / GAMES / _LAST_CALL / snapshots:** 2.0 / 50 / 7 / 50
+- **peak_growth_second_vs_first_half (with gc):** 1%
+- **leak_per_game_without_gc_KB:** 44.1
+- **memory_curve_MB (with gc):** 1.2 → 0.4 → 1.6 → 0.8 → 2.0 → 1.3 → 0.5 → 1.7 → 0.8 → 2.0
 
 **مشاهده‌ها:**
 - بدون پاک‌سازی (قبل از نسخه ۸) هر بازیِ تمام‌شده، قفلش، ورودی‌های نرخ‌محدودساز و اسنپ‌شاتش برای همیشه می‌ماند — حافظه خطی رشد می‌کرد و بعد از ری‌استارت همه‌ی بازی‌های قدیمی دوباره بار می‌شدند.
@@ -89,12 +89,12 @@ _هم‌روندی، خرابیِ تلگرام/شبکه، callbackِ تکرار�
 ## ✅ Platform & Compatibility
 _سقف‌های Bot API، Markdown، ری‌استارت در هر فاز، ارتقای گروه، توقف/ادامه_
 
-- **messages_checked:** 2277
-- **longest_message_chars:** 1557
+- **messages_checked:** 2082
+- **longest_message_chars:** 2555
 - **messages_over_4096 (sent in chunks):** 0
-- **distinct_callback_data / max_bytes:** 161 / 16
+- **distinct_callback_data / max_bytes:** 156 / 16
 - **markdown_unbalanced:** 0
-- **longest_board_chars (12 long chaos games):** 2943
+- **longest_board_chars (12 long chaos games):** 2897
 - **hostile_text_messages:** 21
 - **restart_ok_in_phases:** اتاق بازجویی، رای‌گیری، شب، صبح، هیئت منصفه، گفتگو
 
@@ -109,40 +109,46 @@ _هزاران بازیِ ربات‌ها؛ نرخ برد با فاصله‌ی ا
 | سناریو | نفر | شهر (۹۵٪ CI) | قاتل‌ها | جانی | سپر بلا | میانگین روز |
 |---|---|---|---|---|---|---|
 | classic | 4 | 92% (82–96) | 8% | 0% | 0% | 3.9 |
-| classic | 5 | 93% (84–97) | 7% | 0% | 0% | 4.1 |
-| classic | 6 | 87% (76–93) | 0% | 0% | 13% | 4.2 |
-| classic | 7 | 23% (14–35) | 77% | 0% | 0% | 5.1 |
-| classic | 8 | 13% (7–24) | 50% | 0% | 37% | 5.3 |
-| classic | 9 | 13% (7–24) | 33% | 0% | 53% | 5.7 |
-| classic | 10 | 13% (7–24) | 87% | 0% | 0% | 5.3 |
-| court | 4 | 90% (80–95) | 10% | 0% | 0% | 3.8 |
-| court | 5 | 100% (94–100) | 0% | 0% | 0% | 4.0 |
-| court | 6 | 88% (78–94) | 0% | 0% | 12% | 4.1 |
-| court | 7 | 27% (17–39) | 73% | 0% | 0% | 4.7 |
-| court | 8 | 33% (23–46) | 67% | 0% | 0% | 5.5 |
-| court | 9 | 15% (8–26) | 85% | 0% | 0% | 5.2 |
-| court | 10 | 12% (6–22) | 48% | 0% | 40% | 6.0 |
-| chaos | 4 | 48% (36–61) | 52% | 0% | 0% | 3.1 |
-| chaos | 5 | 67% (54–77) | 33% | 0% | 0% | 4.0 |
-| chaos | 6 | 47% (35–59) | 20% | 33% | 0% | 4.2 |
-| chaos | 7 | 10% (5–20) | 90% | 0% | 0% | 4.1 |
-| chaos | 8 | 22% (13–34) | 47% | 27% | 0% | 4.5 |
-| chaos | 9 | 18% (11–30) | 57% | 25% | 0% | 4.9 |
-| chaos | 10 | 25% (16–37) | 55% | 20% | 0% | 5.4 |
-- **cells_flagged:** 6
+| classic | 5 | 90% (80–95) | 10% | 0% | 0% | 4.2 |
+| classic | 6 | 80% (68–88) | 0% | 0% | 20% | 4.3 |
+| classic | 7 | 20% (12–32) | 80% | 0% | 0% | 4.8 |
+| classic | 8 | 23% (14–35) | 45% | 0% | 32% | 5.3 |
+| classic | 9 | 27% (17–39) | 33% | 0% | 40% | 6.5 |
+| classic | 10 | 7% (3–16) | 93% | 0% | 0% | 4.7 |
+| court | 4 | 83% (72–91) | 17% | 0% | 0% | 3.8 |
+| court | 5 | 95% (86–98) | 5% | 0% | 0% | 4.0 |
+| court | 6 | 95% (86–98) | 0% | 0% | 5% | 4.2 |
+| court | 7 | 13% (7–24) | 87% | 0% | 0% | 4.5 |
+| court | 8 | 27% (17–39) | 73% | 0% | 0% | 5.7 |
+| court | 9 | 8% (4–18) | 92% | 0% | 0% | 5.0 |
+| court | 10 | 5% (2–14) | 45% | 0% | 50% | 5.9 |
+| chaos | 4 | 45% (33–58) | 55% | 0% | 0% | 3.2 |
+| chaos | 5 | 57% (44–68) | 43% | 0% | 0% | 4.2 |
+| chaos | 6 | 43% (32–56) | 18% | 38% | 0% | 4.1 |
+| chaos | 7 | 5% (2–14) | 95% | 0% | 0% | 3.8 |
+| chaos | 8 | 7% (3–16) | 63% | 28% | 0% | 4.0 |
+| chaos | 9 | 12% (6–22) | 62% | 25% | 0% | 4.7 |
+| chaos | 10 | 25% (16–37) | 53% | 20% | 0% | 5.2 |
+- **cells_flagged:** 12
 
 **مشاهده‌ها:**
 - نامتعادل (با ربات‌های ساده): classic 4 نفره: شهر 92% (CI 82–96)
-- نامتعادل (با ربات‌های ساده): classic 5 نفره: شهر 93% (CI 84–97)
-- نامتعادل (با ربات‌های ساده): classic 6 نفره: شهر 87% (CI 76–93)
-- نامتعادل (با ربات‌های ساده): court 4 نفره: شهر 90% (CI 80–95)
-- نامتعادل (با ربات‌های ساده): court 5 نفره: شهر 100% (CI 94–100)
-- نامتعادل (با ربات‌های ساده): court 6 نفره: شهر 88% (CI 78–94)
+- نامتعادل (با ربات‌های ساده): classic 5 نفره: شهر 90% (CI 80–95)
+- نامتعادل (با ربات‌های ساده): classic 10 نفره: شهر 7% (CI 3–16)
+- نامتعادل (با ربات‌های ساده): classic 10 نفره: killers 93%
+- نامتعادل (با ربات‌های ساده): court 5 نفره: شهر 95% (CI 86–98)
+- نامتعادل (با ربات‌های ساده): court 6 نفره: شهر 95% (CI 86–98)
+- نامتعادل (با ربات‌های ساده): court 9 نفره: شهر 8% (CI 4–18)
+- نامتعادل (با ربات‌های ساده): court 9 نفره: killers 92%
+- نامتعادل (با ربات‌های ساده): court 10 نفره: شهر 5% (CI 2–14)
+- نامتعادل (با ربات‌های ساده): chaos 7 نفره: شهر 5% (CI 2–14)
+- نامتعادل (با ربات‌های ساده): chaos 7 نفره: killers 95%
+- نامتعادل (با ربات‌های ساده): chaos 8 نفره: شهر 7% (CI 3–16)
 
 ## ✅ Localization & I18n
 _رقم فارسی، نشتِ انگلیسی/پایتون، mojibake، برچسب دکمه، نام‌های عجیب، UTF-8_
 
-- **messages_scanned:** 1770
+- **messages_scanned:** 1706
 - **latin_digits_in_player_text:** 0
 - **english_words:** —
 - **python_artifacts:** 0
@@ -155,12 +161,12 @@ _رقم فارسی، نشتِ انگلیسی/پایتون، mojibake، برچس�
 ## ✅ Playtest & UX
 _تله‌متری: خطای هر دکمه، تپ برای هر تصمیم، شلوغیِ گروه، طولِ فازها، آموزش_
 
-- **presses_total:** 2756
-- **error_rate_overall:** 0.9%
-- **error_heatmap (top):** startgame 50% of 24 | scenario 25% of 32 | closevote 8% of 75 | will 0% of 44 | vote 0% of 313 | ver 0% of 21
-- **top_error_messages:** ⛔ این بازیکن‌ها هنوز پیوی ربات را باز نکرده‌اند: آرش، بهار، کاوه، دنیا ×12 | ⛔ فقط میزبان می‌تواند سناریو را عوض کند. ×8 | ⛔ ⏳ هنوز همه رای نداده‌اند (ممتنع هم رای است)؛ ۸۰ ثانیه تا پایان مهلت. ×2 | ⛔ ⏳ هنوز همه رای نداده‌اند (ممتنع هم رای است)؛ ۸۶ ثانیه تا پایان مهلت. ×2
-- **bot_group_msgs_per_player_day:** 1.88
-- **group_chat_msgs_total:** 195
+- **presses_total:** 2533
+- **error_rate_overall:** 3.1%
+- **error_heatmap (top):** closevote 74% of 69 | startgame 50% of 24 | scenario 25% of 32 | will 0% of 44 | vote 0% of 270 | sos 0% of 28
+- **top_error_messages:** ⛔ فاز اشتباه است. ×17 | ⛔ ⏳ هنوز همه رای نداده‌اند (ممتنع هم رای است)؛ ۴۱۸ ثانیه تا پایان مهلت ×16 | ⛔ این بازیکن‌ها هنوز پیوی ربات را باز نکرده‌اند: آرش، بهار، کاوه، دنیا ×12 | ⛔ ⏳ هنوز همه رای نداده‌اند (ممتنع هم رای است)؛ ۸۴ ثانیه تا پایان مهلت. ×9
+- **bot_group_msgs_per_player_day:** 1.73
+- **group_chat_msgs_total:** 183
 - **taps_per_night_decision:** 1.0
 - **game_length_days p50/p90/max:** 5 / 8 / 9
 - **nights_needing_grace:** 0
@@ -168,6 +174,7 @@ _تله‌متری: خطای هر دکمه، تپ برای هر تصمیم، ش�
 - **tutorial_chars:** 805
 
 **مشاهده‌ها:**
+- دکمه‌ی «closevote» در 74% از 69 تپ خطا داد — یا جایی نشان داده می‌شود که کار نمی‌کند، یا توضیحش کافی نیست.
 - دکمه‌ی «startgame» در 50% از 24 تپ خطا داد — یا جایی نشان داده می‌شود که کار نمی‌کند، یا توضیحش کافی نیست.
 - دکمه‌ی «scenario» در 25% از 32 تپ خطا داد — یا جایی نشان داده می‌شود که کار نمی‌کند، یا توضیحش کافی نیست.
 

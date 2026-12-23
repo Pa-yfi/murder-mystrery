@@ -43,7 +43,7 @@ def test_victim_visit_count_is_reported():
     victim = next(p for p in g.s.alive_players() if p.align is not Align.KILLER)  # قاتل هم‌تیمی را نمی‌زند
     g.night_action(killer.uid, victim.uid)
     g.resolve_night()
-    assert any(victim.name in t and "سر زدند" in t for t in g.s.traces)
+    assert any(victim.name in t and ("سر زدند" in t or "سر زد " in t) for t in g.s.traces)   # مفرد برای یک نفر
 
 
 def test_count_is_ambiguous_with_more_than_one_visitor():

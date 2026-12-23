@@ -13,3 +13,6 @@ __pycache__/
 
 # صدا/دارایی‌های محلی
 assets/voice/*.ogg
+
+# میزِ زنده‌ی بازیکن‌های AI (playtest.live) — رونوشت و دیتابیسِ هر اجرا
+playtest/live/

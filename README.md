@@ -10,7 +10,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env      # بعد BOT_TOKEN و BOT_USERNAME و ADMIN_IDS را داخلش بگذار
-python -m pytest -q tests   # ۴۲۷ تست سبز
+python -m pytest -q tests   # ۴۳۹ تست سبز
 python run.py               # ربات بالا می‌آید
 ```
 لینوکس/مک: `source .venv/bin/activate` و `cp .env.example .env`.
@@ -34,7 +34,7 @@ run.py → karagah/telegram_app.py → karagah/bot.py (۷۵ اندپوینت)
                                         ├── ui.py / menus.py (کیبورد، دکمه‌ی هر فرمان، ایموجی)
                                         └── db.py      (SQLite — پنل ادمین)
 karagah/config.py ← .env
-tests/        ← ۴۲۷ تست سبز (v4 قواعد، v5 سرنخ، v6 صحنه، v7 جریان زنده، v8 QA، v10 کارتِ زنده، v11 گیم‌پلی)
+tests/        ← ۴۳۹ تست سبز (v4 قواعد، v5 سرنخ، v6 صحنه، v7 جریان زنده، v8 QA، v10 کارتِ زنده، v11 گیم‌پلی)
 playtest/     ← بازیکن‌های شبیه‌سازی + گزارش (REPORT.md)
 RULES.md      ← قوانین کامل؛ جدول سناریوها با تست با کد هم‌خوان می‌ماند
 ```
@@ -155,6 +155,14 @@ python runner.py bot        # اجرای ربات واقعی
 ```
 جز `bot`، هیچ زیرفرمانی به شبکه وصل نمی‌شود و هیچ‌کدام `karagah.db` واقعی را
 عوض نمی‌کنند (همه روی دیتابیسِ حافظه کار می‌کنند). `run.py` هم مثل قبل کار می‌کند.
+
+## 🤖 میزِ زنده برای بازیکن‌های هوش مصنوعی
+```bash
+python -m playtest.live --players "1:آرش,2:Sara,3:مهدی,4:Nima,5:لیلا,6:Ali"   # ساعتِ واقعی، تیکِ هر ثانیه
+python3 playtest/live_cli.py --uid 2 view | wait 37 | press 41 0 | say "…" | type "…" | report "…"
+```
+هر agent فقط گروه و پیویِ خودش را می‌بیند و با دکمه بازی می‌کند؛ رونوشت و گزارش‌ها در `playtest/live/`.
+نتیجه‌ی اولین اجرا (۶ بازیکنِ AI، ۲ بازی) و همه‌ی رفع‌ها: **[playtest/AI_PLAYTEST.md](playtest/AI_PLAYTEST.md)**
 
 ## 🧑‍🤝‍🧑 playtest — بازیکن‌های شبیه‌سازی (agent)
 ```powershell

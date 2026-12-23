@@ -90,17 +90,22 @@ def build_cases() -> List[Case]:
             place=place,
             weapon=weapon,
             motive=motive,
-            timeline=[
-                "۲۱:۰۰ — همه در محل حاضر بودند.",
-                f"۲۲:۳۰ — {victim} برای آخرین بار زنده دیده شد.",
-                f"۲۳:۱۵ — صدایی از {place} شنیده شد.",
-                "۰۰:۰۵ — جسد کشف شد.",
-            ],
+            timeline=_timeline(title, victim, place),
             evidence=_evidence_deck(rng),
             twist=twist,
             difficulty=1 + (i % 5),
         ))
     return out
+
+
+def _timeline(title: str, victim: str, place: str) -> List[str]:
+    """تایم‌لاینِ ساعتی که با خودِ پرونده جور باشد: «مرگ صبح جمعه» یا «زنگ تفریح» صبح است، نه نیمه‌شب."""
+    day = any(k in title + place for k in ("صبح", "زنگ تفریح", "ظهر"))
+    t = ("۰۶:۴۵", "۰۷:۳۰", "۰۸:۱۵", "۰۹:۰۵") if day else ("۲۱:۰۰", "۲۲:۳۰", "۲۳:۱۵", "۰۰:۰۵")
+    return [f"{t[0]} — همه در محل حاضر بودند.",
+            f"{t[1]} — {victim} برای آخرین بار زنده دیده شد.",
+            f"{t[2]} — صدایی از {place} شنیده شد.",
+            f"{t[3]} — جسد کشف شد."]
 
 
 CASES: List[Case] = build_cases()

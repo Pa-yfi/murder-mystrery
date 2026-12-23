@@ -322,7 +322,7 @@ class Session:
             if legal and (open_ and ab in ("kill", "poison", "frame", "hide") or
                           ab not in ("kill", "poison", "frame", "hide", "protect") and others):
                 self.r.find("متوسط", "دکمه‌ها", f"{a.role} در شب هیچ هدفِ مجازی نداشت", panel.text[:160])
-            elif "هدفِ مجازی نداری" not in panel.text:
+            elif "هدفِ مجاز نداری" not in panel.text and "در بازداشتی" not in panel.text:
                 self.r.find("پایین", "رابط", "پنل اکشن بی‌هدف توضیح نمی‌دهد چرا", key="no-target-why")
             else:
                 self.r.ok("پنل اکشن: «هدفی نمانده» با توضیح")
@@ -746,6 +746,8 @@ class Session:
         sus = g.s.suspect_uid
         yes = total = 0
         for a in self.agents:
+            if g.s.phase is not Phase.JURY:            # نسخه ۱۱.۲: آخرین رای هیئت را خودش می‌بندد
+                break
             if not g.s.players[a.uid].can_vote:
                 continue
             hit = a.find(cb_starts("jury:"), ("group",), 40)

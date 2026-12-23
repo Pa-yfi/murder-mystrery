@@ -254,7 +254,38 @@ def handle(cmd: str, chat: int, uid: int = 0, name: str = "", arg: str = "") -> 
         res = _phase_card(cmd, chat, before, res)
     except Exception:                            # کارت تزئینِ چیدمان است؛ هرگز پاسخ را نخواباند
         log.exception("phase card failed")
+    if isinstance(res, dict):
+        _route_personal(cmd, res)
+        _auto_reveal(cmd, chat, before, res)
     return localize(res)
+
+
+def _auto_reveal(cmd: str, chat: int, before: Optional[str], res: Dict) -> None:
+    """بازی همین حالا تمام شد → نتیجه و نقشِ همه خودش می‌آید (قبلاً یک تپِ «🏁 پایان» لازم بود)."""
+    g = GAMES.get(chat)
+    if before is None or g is None or g.s.phase is not Phase.END or cmd == "end" or chat >= 0:
+        return
+    end = h_end(chat, 0, "", "")
+    res.setdefault("outbox", []).append({"chat": chat, "text": end["text"], "keyboard": end["keyboard"]})
+
+
+# ── نسخه ۱۱.۲ (یافته‌های بازیکن‌های هوش مصنوعی): گروه فقط مالِ بازی است ──
+# صفحه‌های شخصی (پرونده، انتخابِ آزمایشگاه، همه‌ی دکمه‌ها، دفترچه…) اگر از دکمه‌ای در گروه زده شوند
+# به پیویِ همان بازیکن می‌روند؛ خطای یک تپ، پیامِ شناور (popup) است نه پیامِ تازه در گروه.
+_PERSONAL = {"board", "commands", "group", "lab", "interp", "expose", "abilities", "notes", "note",
+             "will", "profile", "help", "roles", "roleinfo", "missions", "achv", "top", "league",
+             "season", "tutorial", "status", "verdict", "clear", "hints", "table", "share", "sharelink"}
+_NAV = {"menu", "back", "commands", "fullmenu", "dashboard", None}
+
+
+def _route_personal(cmd: str, res: Dict) -> None:
+    kb = res.get("keyboard") or {}
+    only_nav = all(b.get("callback_data") in _NAV for row in kb.get("inline_keyboard", []) for b in row)
+    if not res.get("ok") and not res.get("toast") and only_nav:
+        res["toast"] = (res.get("text") or "⛔").strip().split("\n")[0][:190]
+        res["alert"] = True                      # پنجره‌ی کوچکی که فقط همان بازیکن می‌بیند
+    if res.get("ok") and cmd in _PERSONAL and not res.get("announce") and not res.get("card"):
+        res["personal"] = True
 
 
 # ── نسخه ۱۰: «یک کارتِ زنده برای هر فاز» ─────────────────────────────────────────
@@ -314,12 +345,14 @@ def _handle(cmd: str, chat: int, uid: int = 0, name: str = "", arg: str = "") ->
     if uid and cmd not in ("start", "menu", "back", "help") and db.is_banned(uid):
         return {"ok": False, "text": "🚫 حساب تو مسدود شده است.", "keyboard": None, "edit": False}
     # ایده ۹: نرخ‌محدودساز
-    if RATE_LIMIT_ENABLED and uid and cmd not in _NO_RATE:
+    # جوابِ یک پرسشِ ربات (متنِ پرسش، دفاع، وصیت…) ضد اسپم نمی‌خورد: قبلاً متنی که درست بعد از
+    # «💬 پرسش» فرستاده می‌شد رد و گم می‌شد (یافته‌ی بازیکن‌های AI)
+    if RATE_LIMIT_ENABLED and uid and cmd not in _NO_RATE and not (arg and cmd in menus.PROMPTS):
         key = (uid, cmd)
         now = _time.time()
         if now - _LAST_CALL.get(key, 0) < RATE_WINDOW:
-            return {"ok": False, "text": "⏳ کمی آرام‌تر! چند لحظه صبر کن.",
-                    "keyboard": None, "edit": True}
+            return {"ok": False, "text": "⏳ کمی آرام‌تر! چند لحظه صبر کن.", "keyboard": None,
+                    "toast": "⏳ کمی آرام‌تر! چند لحظه صبر کن و دوباره بزن.", "alert": False}
         _LAST_CALL[key] = now
     with _lock(chat):                           # ایده ۱: قفل هر چت
         token = _OUT.set([])
@@ -425,6 +458,19 @@ def _live_panel(game_chat: int, uid: int, private: bool) -> Dict:
                                                              g.next_step()), ui.live_kb(g.s))
 
 
+def muted_reason(chat: int, uid: int) -> Optional[str]:
+    """بازیکنی که نباید در گروه حرف بزند (مرده، حبس موقت/ابد) — آداپتور پیامش را پاک می‌کند."""
+    g = GAMES.get(chat)
+    if g is None or g.s.phase in (Phase.LOBBY, Phase.END):
+        return None
+    p = g.s.players.get(uid)
+    if p is None or p.can_speak:
+        return None
+    if not p.alive:
+        return "💀 از بازی بیرون رفته‌ای؛ مرده‌ها در گروه حرف نمی‌زنند (پیامت پاک شد). بازی را تماشا کن."
+    return f"🔒 در {p.custody.value} هستی و تا پایانش حرف نمی‌زنی (پیامت پاک شد)."
+
+
 def h_menu(chat, uid, name, arg):
     live = _live_game(chat, uid)
     if live is not None:
@@ -450,6 +496,8 @@ def _guard_replace(chat, uid):
 
 def _no_private_table(chat, uid):
     """بازی در گروه انجام می‌شود؛ میزِ پیوی برای بقیه نامرئی است (بن‌بست A1)."""
+    if _private(chat, uid) and any(GAMES[c].s.phase not in (Phase.LOBBY, Phase.END) for c in games_of(uid)):
+        return _err("🎮 الان در یک بازیِ در جریان هستی؛ وقتی تمام شد، در گروه میزِ تازه بساز.")
     if _private(chat, uid):
         return _ok("👥 *بازی در گروه انجام می‌شود.*\nربات را به یک گروه اضافه کن و آنجا «🎮 شروع بازی» را بزن؛ "
                    "صبح، رای و حکم باید جلوی چشم همه باشد. نقش و اکشن شبانه‌ات به همین پیوی می‌آید.",
@@ -571,7 +619,9 @@ def h_scenario(chat, uid, name, arg):
                    ui.kb(rows + [[ui.BACK, ui.HOME]]))
     _host_only(g, uid, "سناریو را عوض کند")
     msg = g.set_scenario(arg)
-    return _ok(msg + "\n\n" + ui.lobby_screen(g.s), ui.lobby_kb(chat), edit=True)
+    res = _ok(msg + "\n\n" + ui.lobby_screen(g.s), ui.lobby_kb(chat), edit=True)
+    res["clock"] = True                  # همین پیام کارتِ زنده‌ی لابی می‌شود؛ کارتِ قدیمی برداشته می‌شود
+    return res
 
 
 def h_myrole(chat, uid, name, arg):
@@ -590,10 +640,12 @@ def h_act(chat, uid, name, arg):
     if arg:
         res = g.night_action(uid, int(arg))
         tgt = g.s.players[int(arg)].name
-        out = _ok(f"✅ ثبت شد — هدف: *{tgt}*\n{res}\n↩️ تا صبح می‌توانی هدف را عوض کنی (دکمه‌ی دیگری را بزن).",
+        extra = "" if res.strip() == "ثبت شد" else f"\n{res}"
+        out = _ok(f"✅ ثبت شد — هدف: *{tgt}*{extra}\n↩️ تا صبح می‌توانی هدف را عوض کنی (دکمه‌ی دیگری را بزن).",
                   ui.action_kb(g.s, p, g.legal_targets(uid), chosen=int(arg),
                                officer=g._officer_on_duty(uid), team=bool(g.teammates(uid))),
                   private=True)
+        out["edit"] = True                               # همان منو ویرایش شود، نه پیامِ تازه
         _dawn_if_all_decided(g, chat)
         return out
     chosen = g.chosen_target(uid)
@@ -605,10 +657,28 @@ def h_act(chat, uid, name, arg):
     else:
         targets = g.legal_targets(uid)
     passed = g.passed(uid)
+    blocked = {}
+    if ab and ab != "hunter" and p.free and g.s.phase in (Phase.NIGHT, Phase.INTERROGATION):
+        for q in g.s.alive_players():                # چرا این نفر در فهرست نیست؟ (یافته‌ی بازیکن‌های AI)
+            if q.uid in targets:
+                continue
+            try:
+                g.check_night_action(uid, q.uid)
+            except RuleError as e:
+                blocked[q.name] = str(e)
     return _ok(ui.action_panel(g.s, p, chosen, ab, targets if g.s.phase in
-                               (Phase.NIGHT, Phase.INTERROGATION) and p.free else None, passed=passed),
-               ui.action_kb(g.s, p, targets, chosen, passed=passed,
-                            officer=g._officer_on_duty(uid), team=bool(g.teammates(uid))), private=True)
+                               (Phase.NIGHT, Phase.INTERROGATION) and p.free else None, passed=passed,
+                               blocked=blocked),
+               _detained_kb(g, p) or ui.action_kb(g.s, p, targets, chosen, passed=passed,
+                                                  officer=g._officer_on_duty(uid), team=bool(g.teammates(uid))),
+               private=True)
+
+
+def _detained_kb(g: Game, p) -> Optional[Dict]:
+    """متهمِ داخل بازجویی در شب: دکمه‌ی دفاع و جواب، نه فهرستِ خالیِ هدف."""
+    if g.s.phase in (Phase.NIGHT, Phase.INTERROGATION) and p.uid == g.s.suspect_uid and p.in_game:
+        return ui.kb([[("🛡️ دفاع من", "defense"), ("🗣️ جواب به بازجو", "answer")], [ui.HOME]])
+    return None
 
 
 def h_pass(chat, uid, name, arg):
@@ -617,6 +687,7 @@ def h_pass(chat, uid, name, arg):
     msg = g.night_pass(uid)
     out = _ok(msg, ui.action_kb(g.s, p, g.legal_targets(uid), passed=True,
                                 officer=g._officer_on_duty(uid), team=bool(g.teammates(uid))), private=True)
+    out["edit"] = True
     _dawn_if_all_decided(g, chat)
     return out
 
@@ -662,7 +733,8 @@ def _morning(g: Game, r: Dict, since: int = 0) -> Dict:
     traces = ("\n\n🔬 *ردهای دیشب:*\n" + "\n".join(f"  • {t}" for t in g.s.traces)) \
         if g.s.traces else ""
     # رویدادهای عمومیِ همین شب؛ «💉 پادزهر» عمداً نه — نجات پزشک را فاش نمی‌کنیم
-    wills = [l for l in g.s.log[since:] if l.startswith(("📜 وصیت", "🏹", "☠️", "⚰️", "⛓️", "⛈️", "💔"))]
+    # «🧪 نتیجه‌ی آزمایشگاه» هم: قبلاً سرنخ در پرونده ❌ می‌شد ولی صبح نمی‌گفت کدام (یافته‌ی بازیکن‌های AI)
+    wills = [l for l in g.s.log[since:] if l.startswith(("📜 وصیت", "🏹", "☠️", "⚰️", "⛓️", "⛈️", "💔", "🧪 نتیجه"))]
     extra = ("\n\n📣 " + "\n📣 ".join(wills)) if wills else ""
     if g.s.phase is Phase.JURY:
         extra += (f"\n\n⚖️ *بازجو نمی‌تواند حکم بدهد؛ هیئت منصفه درباره‌ی "
@@ -672,6 +744,19 @@ def _morning(g: Game, r: Dict, since: int = 0) -> Dict:
            + ui.clue_block(r.get("clues", [])) + ui.patrol_block(r.get("patrol", []))
            + traces + extra + "\n\n" + ui.status_board(g.s)
            + f"\n➡️ {g.next_step()}")
+    for u in r.get("killed", []):                 # یافته‌ی AI: کشته‌شده هیچ پیامِ خصوصی‌ای نمی‌گرفت
+        _post(u, "⚰️ *دیشب کشته شدی.* از بازی بیرونی ولی می‌توانی تماشا کنی؛ در گروه حرف نزن و رای نده."
+                 + ("\n📜 وصیت‌نامه‌ات امروز صبح برای همه خوانده شد." if g.s.players[u].will else ""))
+    for l in g.s.log[since:]:
+        if l.startswith("⛓️"):
+            for p in g.s.players.values():
+                if p.custody is Custody.LIFE_JAIL and l.startswith(f"⛓️ {p.name} "):
+                    _post(p.uid, "⛓️ *حبس ابد گرفتی.* از بازی بیرونی (نقشت تا پایان مخفی می‌ماند)؛ تماشا کن.")
+    if g.s.phase is Phase.MORNING and g.s.suspect_uid is not None and g.awaiting_verdict() and g.officer_can_judge():
+        sus = g.s.players[g.s.suspect_uid]
+        _post(g.s.officer_uid, f"⚖️ *صبح شد — حکمت درباره‌ی {sus.name} چیست؟*\n"
+                               "🔒 حبس موقت (۲ شب) یا 🔓 آزادی. اگر تا پایانِ مهلتِ صبح حکم ندهی، هیئت منصفه تصمیم می‌گیرد.",
+              menus.verdict_kb(g.s))
     return _ok(txt, ui.morning_kb(g.s, g.officer_can_judge()), anim=ui.ANIM["morning"], announce=True)
 
 
@@ -688,7 +773,7 @@ def h_dawn(chat, uid, name, arg):
 def _discussion_open(g: Game) -> Dict:
     return _ok(ui.ribbon("💬", "گفتگو") + f"\n{ui.narrate('discuss', g.s.chat_id, g.s.day)}\n"
                "بحث کنید، اتهام بزنید، دفاع کنید. حرفت تمام شد؟ «✋ آماده‌ی رای‌ام» را بزن.",
-               ui.kb([[("✋ آماده‌ی رای‌ام", "readyvote"), ("🗳️ شروع رای‌گیری", "vote")]]), announce=True)
+               ui.kb([[("✋ آماده‌ی رای‌ام", "readyvote"), ("🗳️ شروع رای‌گیری (میزبان)", "vote")]]), announce=True)
 
 
 def h_discuss(chat, uid, name, arg):
@@ -700,7 +785,8 @@ def h_discuss(chat, uid, name, arg):
 
 def _vote_open(g: Game) -> Dict:
     return _ok(ui.ribbon("🗳️", "رای‌گیری") + f"\n{ui.narrate('vote', g.s.chat_id, g.s.day)}\nچه کسی به بازجویی برود؟\n"
-               "(رای دوباره = عوض کردن رای؛ «⏭️ ممتنع» هم رای حساب می‌شود.)",
+               "(رای دوباره = عوض کردن رای. «⏭️ ممتنع» یعنی رای دادی ولی به کسی نه؛ در شمارش نیست. "
+               "بیشترین رای، حتی اگر کم باشد، به بازجویی می‌رود؛ تساوی = دور دوم بین مساوی‌ها.)",
                ui.vote_kb(g.s), anim=ui.ANIM["vote"], announce=True)
 
 
@@ -744,6 +830,11 @@ def h_castvote(chat, uid, name, arg):
     g = _g(chat)
     target = int(arg)
     g.vote(uid, target)
+    if g.s.phase is Phase.VOTE and not g.pending_actors():   # همه رای دادند → همین حالا بسته شود
+        who = g.close_vote()
+        if who is not None:
+            db.log_event(chat, who, "interrogation", "رای گروه")
+        return _vote_closed(g, who)
     if target == 0:
         res = _ok(f"⏭️ رای ممتنع ثبت شد ({len(g.s.votes)} رای).",
                   ui.kb([[("📊 بستن رای‌گیری", "closevote")]]))
@@ -810,10 +901,14 @@ def h_hints(chat, uid, name, arg):
 
 def _officer_tools(g: Game) -> Dict:
     sus = g.s.suspect_uid
+    if g.s.phase in (Phase.END, Phase.LOBBY) or sus is None:
+        return ui.kb([[ui.HOME]])
+    asked = bool(g.s.players[sus].qa) or sus in g.s.questions
+    ask_label = "💬 پرسش بعدی" if asked else "💬 پرسش از متهم"
     if g.s.phase in (Phase.NIGHT, Phase.INTERROGATION):        # حکم صبح است؛ شب دکمه‌اش فقط خطا می‌داد
-        return ui.kb([[("💬 پرسش بعدی", "ask"), ("🔦 سرنخ‌ها", "hints")],
+        return ui.kb([[(ask_label, "ask"), ("🔦 سرنخ‌ها", "hints")],
                       [("✅ بازجویی تمام شد", "pass")], [ui.HOME]])
-    return ui.kb([[("💬 پرسش بعدی", "ask"), ("🔦 سرنخ‌ها", "hints")],
+    return ui.kb([[(ask_label, "ask"), ("🔦 سرنخ‌ها", "hints")],
                   [("🔒 حبس موقت", f"verdict:{sus}:1"), ("🔓 آزادی", f"verdict:{sus}:0")]])
 
 
@@ -828,7 +923,7 @@ def h_ask(chat, uid, name, arg):
     arg = _clean(arg) or "؟"
     out = g.ask(uid, arg)
     sus = g.s.players[g.s.suspect_uid]
-    _post(sus.uid, f"🔦 *بازجو از تو می‌پرسد:*\n«{_sanitize(arg)}»\n\n"
+    _post(sus.uid, f"🔦 *بازجو از تو می‌پرسد:*\n«{arg}»\n\n"
                    "با دکمه‌ی زیر جواب بده؛ فقط تو و بازجو این گفت‌وگو را می‌بینید.",
           ui.kb([[("🗣️ جواب بده", "answer")]]))
     d = f"\n🛡️ دفاع متهم: «{g.s.defense_text}»" if g.s.defense_text else ""
@@ -845,7 +940,7 @@ def h_answer(chat, uid, name, arg):
     arg = _clean(arg) or "…"
     q, clash = g.answer(uid, arg)
     warn = "\n⚠️ *تناقض:* جوابش با دفعه‌ی قبل به همین پرسش فرق دارد!" if clash else ""
-    _post(g.s.officer_uid, f"🗣️ *جواب {p.name}* به «{q}»:\n«{_sanitize(arg)}»{warn}", _officer_tools(g))
+    _post(g.s.officer_uid, f"🗣️ *جواب {p.name}* به «{q}»:\n«{arg}»{warn}", _officer_tools(g))
     return _ok("✅ جوابت به بازجو رسید.", ui.back_only(), private=True)
 
 
@@ -867,6 +962,8 @@ def h_verdict(chat, uid, name, arg):
     if arg not in ("0", "1"):
         if not g.awaiting_verdict():
             raise RuleError("کسی در بازجویی نیست.")
+        if uid and uid != g.s.officer_uid:
+            raise RuleError("حکم فقط با بازجوست.")
         return _ok("⚖️ *حکم تو چیست؟*", menus.verdict_kb(g.s))
     sus = g.s.suspect_uid
     msg = g.officer_verdict(uid, arg == "1")
@@ -903,6 +1000,8 @@ def h_jury(chat, uid, name, arg):
 def h_juryvote(chat, uid, name, arg):
     g = _g(chat)
     g.jury_vote(uid, arg == "1")
+    if g.s.phase is Phase.JURY and not g.pending_actors():   # همه‌ی اعضا رای دادند
+        return _jury_closed(g, g.close_jury())
     res = _ok(f"🗳️ رای هیئت منصفه ثبت شد ({len(g.s.jury_votes)}).",
               ui.kb([[("📊 نتیجه‌ی هیئت", "closejury")]]))
     res["toast"] = "✅ رای تو در هیئت منصفه ثبت شد" + (" (تبرئه)" if arg == "1" else " (ادامه‌ی بازداشت)")
@@ -915,6 +1014,8 @@ def _jury_closed(g: Game, msg: str) -> Dict:
 
 def h_closejury(chat, uid, name, arg):
     g = _g(chat)
+    if g.s.phase is not Phase.JURY:
+        raise RuleError("هیئت منصفه‌ای تشکیل نشده است.")
     _gate(g, uid, "closejury")
     return _jury_closed(g, g.close_jury())
 
@@ -928,9 +1029,10 @@ def h_end(chat, uid, name, arg):
     g = _g(chat)
     if g.s.phase is not Phase.END:
         return _err("بازی هنوز تمام نشده؛ تا آخر بازی معلوم نمی‌شود قاتل کیست.")
-    return _ok(g.ending_report(),
-               ui.kb([[("🔁 همین ترکیب، دور جدید", "rematch")], [("🎮 بازی جدید", "new")], [ui.HOME]]),
-               anim=ui.ANIM["end"], announce=True)
+    kb = ui.kb([[("🔁 همین ترکیب، دور جدید", "rematch")], [("🎮 بازی جدید", "new")], [ui.HOME]])
+    if uid and g.s.finalized:            # نتیجه قبلاً در گروه آمده؛ تپِ دوباره فقط برای خودش (یافته‌ی AI)
+        return _ok(g.ending_report(), kb, private=True)
+    return _ok(g.ending_report(), kb, anim=ui.ANIM["end"], announce=True)
 
 
 def h_profile(chat, uid, name, arg):
@@ -1026,8 +1128,7 @@ def h_tick(chat, uid, name, arg):
     ev = g.last_event or {}
     kind = ev.get("kind")
     if kind == "grace":
-        res = dict(_grace_notice(g, ev))
-        res["text"] = f"{msg}\n\n{res['text']}"
+        res = dict(_grace_notice(g, ev))            # پیامِ خودِ اعلام کافی است (قبلاً دو بار همان جمله)
         res["advanced"] = True
         return res
     if kind == "dawn":
@@ -1168,7 +1269,7 @@ def h_will(chat, uid, name, arg):
         return _ask_text(chat, uid, "will")
     g.set_will(uid, _clean(arg) or "…")
     return _ok("📜 وصیت‌نامه ثبت شد؛ اگر کشته شوی صبح خوانده می‌شود.",
-               menus.commands_menu(), private=True)
+               menus.commands_menu(_is_admin(uid)), private=True)
 
 
 def h_note(chat, uid, name, arg):
@@ -1185,7 +1286,7 @@ def h_notes(chat, uid, name, arg):
     found = "\n".join(f"  • {n}" for n in p.notes) or "  — هنوز چیزی نرسیده —"
     mine = "\n".join(f"  • {n}" for n in p.private_notes) or "  — خالی —"
     return _ok(f"🔎 *یافته‌های نقش تو:*\n{found}\n\n📝 *یادداشت‌های خودت:*\n{mine}",
-               ui.back_only(), private=True)
+               ui.kb([[("📝 یادداشت تازه", "note"), ("📜 وصیت‌نامه", "will")], [ui.HOME]]), private=True)
 
 
 # ================= ایده‌های ۶/۱۰/۱۱/۱۲ =================
@@ -1221,10 +1322,15 @@ def h_lab(chat, uid, name, arg):
     code, _, mode = arg.partition(":")
     if not mode:
         g.clue(code)
-        return _ok(f"🧪 سرنخ {code} — عادی یا فوری؟\n⚡ فوری {LAB_EXPRESS_COINS} 🪙 از سکه‌های پروفایلت می‌گیرد "
-                   f"(موجودی: {db.coins_of(uid)} 🪙).",
-                   ui.kb([[("🧪 عادی", f"lab:{code}:N"), (f"⚡ فوری ({LAB_EXPRESS_COINS}🪙)", f"lab:{code}:X")],
-                          [("🗂️ پرونده", "board")], [ui.BACK, ui.HOME]]))
+        coins = db.coins_of(uid)
+        row = [("🧪 عادی", f"lab:{code}:N")]
+        if coins >= LAB_EXPRESS_COINS:
+            row.append((f"⚡ فوری ({LAB_EXPRESS_COINS}🪙)", f"lab:{code}:X"))
+            note = f"⚡ فوری {LAB_EXPRESS_COINS} 🪙 می‌گیرد و نتیجه یک شب زودتر می‌آید (موجودی: {coins} 🪙)."
+        else:
+            note = f"(⚡ فوری {LAB_EXPRESS_COINS} 🪙 می‌خواهد؛ موجودی‌ات {coins} 🪙 است.)"
+        return _ok(f"🧪 سرنخ {code} به آزمایشگاه برود؟\n{note}",
+                   ui.kb([row, [("🗂️ پرونده", "board")], [ui.BACK, ui.HOME]]))
     express = mode == "X"
     if express and not db.spend_coins(uid, LAB_EXPRESS_COINS):
         raise RuleError(f"سکه کافی نیست ({LAB_EXPRESS_COINS} 🪙 لازم است؛ با بازی کردن سکه جمع کن).")
@@ -1341,8 +1447,9 @@ def h_rematch(chat, uid, name, arg):              # ایده ۲۴
     GAMES[chat] = Game(chat, seed=chat + len(roster), owner=roster[0][0], scenario=scen)
     for u, n in roster:
         GAMES[chat].join(u, n)
-    return _ok("🔁 *دور جدید با همان ترکیب!*\n\n" + ui.lobby_screen(GAMES[chat].s),
-               ui.lobby_kb(chat))
+    res = _ok("🔁 *دور جدید با همان ترکیب!*\n\n" + ui.lobby_screen(GAMES[chat].s), ui.lobby_kb(chat))
+    res["clock"] = True                  # همین پیام کارتِ زنده‌ی لابی است؛ قبلاً دو کارتِ لابی می‌آمد
+    return res
 
 
 def h_rolecard(chat, uid, name, arg):             # ایده ۲۷: کارت PNG
@@ -1356,7 +1463,8 @@ def h_rolecard(chat, uid, name, arg):             # ایده ۲۷: کارت PNG
 
 
 def h_tutorial(chat, uid, name, arg):             # ایده ۲۸
-    return _ok(ui.tutorial_text(), ui.kb([[("📖 قوانین کامل", "help")], [ui.BACK, ui.HOME]]))
+    return _ok(ui.tutorial_text(), ui.kb([[("🎮 شروع بازی", "new"), ("📖 قوانین کامل", "help")],
+                                          [ui.BACK, ui.HOME]]))
 
 
 def h_blitz(chat, uid, name, arg):                # ایده ۳: لابی سریع
@@ -1468,8 +1576,11 @@ def h_commands(chat, uid, name, arg):
 def h_group(chat, uid, name, arg):
     keys = [k for k, _t, _i in menus.GROUPS]
     if arg not in keys:
-        return _ok(menus.commands_screen(), menus.commands_menu())
-    return _ok(f"*{menus.group_title(arg)}*", menus.group_kb(arg))
+        return _ok(menus.commands_screen(), menus.commands_menu(_is_admin(uid)))
+    g = GAMES.get(chat)
+    live = g if g is not None and uid in g.s.players else None
+    note = "" if live is None else "\n(فقط دکمه‌هایی که الان برای تو کار می‌کنند)"
+    return _ok(f"*{menus.group_title(arg)}*{note}", menus.group_kb(arg, live, uid))
 
 
 def h_roleinfo(chat, uid, name, arg):
@@ -1487,7 +1598,7 @@ def h_abilities(chat, uid, name, arg):
 
 def h_cancel(chat, uid, name, arg):
     take_pending(uid)
-    return _ok("✖️ باشه، بی‌خیال.", menus.commands_menu())
+    return _ok("✖️ باشه، بی‌خیال.", menus.commands_menu(_is_admin(uid)))
 
 
 _ROUTES = {

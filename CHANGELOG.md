@@ -2,6 +2,55 @@
 
 Every version below is one commit. Each commit message has the full detail, and this file is the map. Test numbers are the full pytest suite at that commit.
 
+## v11.2: six AI players play live; 40+ fixes from what confused them
+- **New harness:** `playtest/live.py`, a real-time table on the real bot and Telegram simulator, plus `live_cli.py`. Six separate AI agents played two games through buttons only, and filed 96 reports. Full table of findings and fixes: `playtest/AI_PLAYTEST.md`.
+- **The group is for the game:**
+  - button errors and the anti-spam limit are pop-ups (`toast` + `alert`);
+  - personal screens tapped in the group (case file, lab, all-buttons menu, notebook, abilities…) go to the player's private chat (`personal`);
+  - private night menus are edited in place;
+  - dead and jailed players' group messages are deleted when the bot is an admin (`muted_reason`).
+- **Bugs:**
+  - interrogation questions and answers were cut at 32 characters (name sanitizer on free text);
+  - prompt answers were dropped by the rate limit;
+  - the vote and jury stayed open after everyone had voted;
+  - rematch and scenario choice posted a frozen second lobby card;
+  - the reveal needed a manual tap and could be re-posted to the group;
+  - false clues could match nobody;
+  - interrogation tells repeated and contradicted each other;
+  - the "time's up" notice was duplicated;
+  - the morning verdict prompt crashed when no verdict was pending, caught by the tests before shipping.
+- **Information players lacked:**
+  - attack outcome for the attacker and the saved player;
+  - a private "you're out" message for the killed and life-imprisoned;
+  - lab results in the morning report;
+  - why temporary jail becomes life, with nights left on the status board;
+  - an "in the game" count instead of "alive";
+  - abstentions not counted, the plurality and tie rule;
+  - the detective's "suspicious" meaning;
+  - why some night targets are missing;
+  - separate panels for suspect, jail and dead players;
+  - a private morning verdict prompt for the interrogator;
+  - a legend for trait icons;
+  - morning timelines for morning cases;
+  - a full recap of deaths, arrests, verdicts and lab results.
+- **Buttons:**
+  - "all buttons" shows only what works for this player in this phase during a game;
+  - no admin category for non-admins;
+  - no placeholder buttons;
+  - no "urgent" lab without coins;
+  - notebook gets add-note and will buttons;
+  - early vote marked host-only;
+  - "ask" becomes "next question" only after a first question;
+  - the tutorial gets a start button.
+- **Harness:** group messages show their sender; the jury helper and tie probe follow self-closing votes.
+- **Validation:**
+  - 439 tests pass;
+  - crawler 0 dead ends;
+  - 378/378 sweep games, 0 findings;
+  - monkey 126/126, 0 findings;
+  - 6,000 headless games, 0 problems;
+  - QA suite all green.
+
 ## v11.1: mass playtests and the bugs they found
 **What was run:**
 - Talking agents (claims, bluffs, frames, belief-based votes), all scenarios × 4–10 players × 3 play modes:
