@@ -5,6 +5,7 @@
 from __future__ import annotations
 import contextvars
 import logging
+import secrets
 from typing import Dict, List, Optional
 
 from . import ui, db, cards, menus, config
@@ -69,6 +70,21 @@ def is_dup_callback(chat: int, uid: int, cb: str) -> bool:
     last = _LAST_CB.get(key, 0)
     _LAST_CB[key] = now
     return (now - last) < DEDUP_WINDOW
+
+
+FIXED_SEEDS = False        # فقط تست/playtest؛ در رباتِ واقعی هرگز روشن نشود
+
+
+def new_seed(chat: int) -> int:
+    """دانه‌ی تازه و غیرقابل‌حدس برای هر بازی. قبلاً خودِ شناسه‌ی گروه بود: در هر گروه نفرِ دومِ لابی
+    همیشه همان نقش را می‌گرفت، و هر کس شناسه‌ی گروه را داشت می‌توانست نقش‌ها را حساب کند.
+    تست‌ها و playtest با FIXED_SEEDS همان قرعه‌ی ثابتِ قدیمی را می‌گیرند تا هر بازی تکرارپذیر بماند."""
+    return (chat or 1) if FIXED_SEEDS else secrets.randbits(48)
+
+
+def _new_game(chat: int, **kw) -> Game:
+    seed = new_seed(chat)
+    return Game(chat, seed=seed, salt=seed, **kw)
 
 
 def _upgrade(g: Game) -> Game:
@@ -237,7 +253,7 @@ def _ensure(chat: int, uid: int, name: str) -> Game:
     """اگر لابی نبود (یا بازی قبلی تمام شده)، بسازش تا دکمه‌ای بی‌واکنش نماند."""
     g = GAMES.get(chat)
     if g is None or g.s.phase is Phase.END:
-        GAMES[chat] = Game(chat, seed=chat or 1, owner=uid)
+        GAMES[chat] = _new_game(chat, owner=uid)
     return GAMES[chat]
 
 
@@ -520,7 +536,7 @@ def h_new(chat, uid, name, arg):
     if stop:
         return stop
     _guard_replace(chat, uid)
-    GAMES[chat] = Game(chat, seed=chat or 1, owner=uid)
+    GAMES[chat] = _new_game(chat, owner=uid)
     if uid:
         GAMES[chat].join(uid, _name(name, uid))     # سازنده خودکار عضو می‌شود
     res = _ok(ui.lobby_screen(GAMES[chat].s), ui.lobby_kb(chat), anim=ui.ANIM["start"])
@@ -601,7 +617,7 @@ def h_startgame(chat, uid, name, arg):
               anim=ui.ANIM["night"], announce=True)
     res["pin"] = True            # پرونده بالای گروه سنجاق می‌شود؛ کارتِ شب جدا بعدش می‌آید
     res["no_card"] = True
-    _post(chat, ui.ribbon("🌙", f"شبِ {g.s.day}") + f"\n{ui.narrate('night', chat, g.s.day)}\n"
+    _post(chat, ui.ribbon("🌙", f"شبِ {g.s.day}") + f"\n{ui.narrate('night', g.salt, g.s.day)}\n"
                 "🤫 نقش‌ها در پیوی تصمیم می‌گیرند؛ صبح وقتی همه تصمیم گرفتند خودش می‌رسد.",
           ui.kb([[("🌙 اکشن شبانه‌ی من", "act"), ("🔐 نقش من", "myrole")]]))
     return res
@@ -739,7 +755,7 @@ def _morning(g: Game, r: Dict, since: int = 0) -> Dict:
     if g.s.phase is Phase.JURY:
         extra += (f"\n\n⚖️ *بازجو نمی‌تواند حکم بدهد؛ هیئت منصفه درباره‌ی "
                   f"{g.s.players[g.s.suspect_uid].name} تصمیم می‌گیرد.* تبرئه یا ادامه؟")
-    txt = (ui.ribbon("☀️", f"صبح روز {g.s.day}") + f"\n{ui.narrate('morning', g.s.chat_id, g.s.day)}"
+    txt = (ui.ribbon("☀️", f"صبح روز {g.s.day}") + f"\n{ui.narrate('morning', g.salt, g.s.day)}"
            + f"{ev_line}\n{ui.DIV}\n⚰️ کشته‌شده: {dead}\n\n"
            + ui.clue_block(r.get("clues", [])) + ui.patrol_block(r.get("patrol", []))
            + traces + extra + "\n\n" + ui.status_board(g.s)
@@ -771,7 +787,7 @@ def h_dawn(chat, uid, name, arg):
 
 
 def _discussion_open(g: Game) -> Dict:
-    return _ok(ui.ribbon("💬", "گفتگو") + f"\n{ui.narrate('discuss', g.s.chat_id, g.s.day)}\n"
+    return _ok(ui.ribbon("💬", "گفتگو") + f"\n{ui.narrate('discuss', g.salt, g.s.day)}\n"
                "بحث کنید، اتهام بزنید، دفاع کنید. حرفت تمام شد؟ «✋ آماده‌ی رای‌ام» را بزن.",
                ui.kb([[("✋ آماده‌ی رای‌ام", "readyvote"), ("🗳️ شروع رای‌گیری (میزبان)", "vote")]]), announce=True)
 
@@ -784,7 +800,7 @@ def h_discuss(chat, uid, name, arg):
 
 
 def _vote_open(g: Game) -> Dict:
-    return _ok(ui.ribbon("🗳️", "رای‌گیری") + f"\n{ui.narrate('vote', g.s.chat_id, g.s.day)}\nچه کسی به بازجویی برود؟\n"
+    return _ok(ui.ribbon("🗳️", "رای‌گیری") + f"\n{ui.narrate('vote', g.salt, g.s.day)}\nچه کسی به بازجویی برود؟\n"
                "(رای دوباره = عوض کردن رای. «⏭️ ممتنع» یعنی رای دادی ولی به کسی نه؛ در شمارش نیست. "
                "بیشترین رای، حتی اگر کم باشد، به بازجویی می‌رود؛ تساوی = دور دوم بین مساوی‌ها.)",
                ui.vote_kb(g.s), anim=ui.ANIM["vote"], announce=True)
@@ -867,7 +883,7 @@ def _vote_closed_msg(g: Game, who: Optional[int]) -> Dict:
         if g.s.phase is Phase.END:
             return _ok(f"🏁 {g.s.win_reason}{tally}", ui.kb([[("🏁 پایان و افشای نقش‌ها", "end")]]),
                        announce=True)
-        return _ok(ui.ribbon("🌙", f"شبِ {g.s.day}") + f"\n{ui.narrate('night', g.s.chat_id, g.s.day)}\n"
+        return _ok(ui.ribbon("🌙", f"شبِ {g.s.day}") + f"\n{ui.narrate('night', g.salt, g.s.day)}\n"
                    f"🤷 امروز کسی بازداشت نشد.{tally}",
                    ui.kb([[("🌙 اکشن شبانه‌ی من", "act")]]), anim=ui.ANIM["night"], announce=True)
     p = g.s.players[who]
@@ -1444,7 +1460,7 @@ def h_rematch(chat, uid, name, arg):              # ایده ۲۴
     _guard_replace(chat, uid)
     old = GAMES.get(chat)
     scen = old.scenario if old else "classic"
-    GAMES[chat] = Game(chat, seed=chat + len(roster), owner=roster[0][0], scenario=scen)
+    GAMES[chat] = _new_game(chat, owner=roster[0][0], scenario=scen)
     for u, n in roster:
         GAMES[chat].join(u, n)
     res = _ok("🔁 *دور جدید با همان ترکیب!*\n\n" + ui.lobby_screen(GAMES[chat].s), ui.lobby_kb(chat))
@@ -1472,7 +1488,7 @@ def h_blitz(chat, uid, name, arg):                # ایده ۳: لابی سری
     if stop:
         return stop
     _guard_replace(chat, uid)
-    GAMES[chat] = Game(chat, seed=chat or 1, owner=uid, blitz=True)
+    GAMES[chat] = _new_game(chat, owner=uid, blitz=True)
     if uid:
         GAMES[chat].join(uid, _name(name, uid))
     return _ok("⚡ *حالت بلیتز* — همه‌ی مهلت‌ها نصف!\n\n" + ui.owner_panel(GAMES[chat].s),

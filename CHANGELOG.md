@@ -2,6 +2,13 @@
 
 Every version below is one commit. Each commit message has the full detail, and this file is the map. Test numbers are the full pytest suite at that commit.
 
+## v11.3: every game now gets its own random deal
+- **Bug (serious):** the bot seeded each game with the group's chat id. In one group, the same join position always got the same role (for example, the second player to join was the killer in every game), with the same traits, night events and clues. Anyone who knew the chat id could also compute the roles from this public code.
+- **Fix:** `bot.new_seed` draws a secret random seed for every new game, blitz and rematch. Night events, clues, rumours, patrols and narrator lines follow the game's own `salt` instead of the chat id. Games already running when the bot updates carry on unchanged.
+- **Why the tests missed it:** every simulated table used a different chat id. The two live AI games shared one, and both dealt the same killer and doctor.
+- **Tests:** `tests/test_random_deal.py` replays one group 40 times with new game and with rematch. Tests and `playtest` keep repeatable deals through `FIXED_SEEDS`, which is off in the live bot; `playtest.live` uses real random deals.
+- **Validation:** 443 tests pass, 1 skipped. Sweep 378/378 with fixed seeds and 378/378 with random deals, 0 findings. Monkey 126/126, crawler 0 dead ends, QA all green.
+
 ## v11.2: six AI players play live; 40+ fixes from what confused them
 - **New harness:** `playtest/live.py`, a real-time table on the real bot and Telegram simulator, plus `live_cli.py`. Six separate AI agents played two games through buttons only, and filed 96 reports. Full table of findings and fixes: `playtest/AI_PLAYTEST.md`.
 - **The group is for the game:**

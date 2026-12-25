@@ -49,6 +49,7 @@ class Live:
         self.games_done = 0
         self.report = Report()
         self.tg = Telegram(GROUP, self.report)
+        bot.FIXED_SEEDS = False              # مثل رباتِ واقعی: هر بازی قرعه‌ی تازه (قبلاً هر دو بازیِ AI یک نقشه داشتند)
         self.tg.clock = RealClock()
         bot._time = self.tg.clock
         engine._time = self.tg.clock

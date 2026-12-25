@@ -45,8 +45,9 @@ NIGHT_OBSERVERS: List = []
 
 class Game:
     def __init__(self, chat_id: int, seed: int = 0, owner: int = 0, blitz: bool = False,
-                 scenario: str = DEFAULT_SCENARIO):
+                 scenario: str = DEFAULT_SCENARIO, salt: Optional[int] = None):
         self.s = GameState(chat_id=chat_id)
+        self.s.salt = salt
         self.owner = owner
         self.blitz = blitz                        # ایده ۳: حالت سریع
         self.s.scenario = scenario
@@ -59,6 +60,13 @@ class Game:
     @property
     def scenario(self) -> str:
         return getattr(self.s, "scenario", DEFAULT_SCENARIO)
+
+    @property
+    def salt(self) -> int:
+        """پایه‌ی همه‌ی قرعه‌های شبانه (رویداد شب، سرنخ، شایعه، گشت). قبلاً شناسه‌ی گروه بود،
+        پس هر بازیِ یک گروه همان طوفان و همان سرنخ‌ها را داشت."""
+        v = getattr(self.s, "salt", None)
+        return self.s.chat_id if v is None else v
 
     # ---------------- ایده ۱: تایمر فاز ----------------
     def _arm(self) -> None:
@@ -271,7 +279,7 @@ class Game:
 
     def _rumor(self, culprit: int) -> str:
         """بقال: یک مشخصه‌ی قاتل — ۷۰٪ درست."""
-        rum = random.Random(self.s.chat_id * 7919 + self.s.day)
+        rum = random.Random(self.salt * 7919 + self.s.day)
         k = rum.choice(list(self.s.players[culprit].traits))
         real = self.s.players[culprit].traits[k]
         v = real if rum.random() < 0.7 else rum.choice([x for x in C.TRAITS[k][2] if x != real])
@@ -654,7 +662,7 @@ class Game:
         for fn in list(NIGHT_OBSERVERS):
             fn(self, self._committed_actions())
         # ایده ۴: رویداد تصادفی شبانه (قطعی بر اساس seed+روز)
-        ev_rng = random.Random(s.chat_id * 1000 + s.day)
+        ev_rng = random.Random(self.salt * 1000 + s.day)
         roll = ev_rng.random()
         r = scenario_rules(self.scenario)
         b1, b2, b3 = r["blackout"], r["blackout"] + r["storm"], r["blackout"] + r["storm"] + r["witness"]
@@ -711,7 +719,7 @@ class Game:
         # نسخه ۶: گشتِ صبحگاهی — هر مکانی که قبلاً سرنخ داشته امروز یک جزئیاتِ تازه نشان می‌دهد
         from . import scenes
         patrol = [] if s.night_event.startswith("قطعی برق") else \
-            scenes.patrol(s, random.Random(s.chat_id * 53 + s.day))
+            scenes.patrol(s, random.Random(self.salt * 53 + s.day))
         # ایده ۵: وصیت‌نامه‌ی کشته‌ها + ایده ۷: گزارش کالبدشکاف
         for uid in killed:
             w = s.players[uid].will
@@ -807,7 +815,7 @@ class Game:
         جنایتِ واقعی → سرنخ راست از مجرم؛ پاپوش → سرنخ دروغ با مشخصاتِ بی‌گناه؛
         ردِ گمراه‌کننده → سرنخ دروغ؛ شاهد → سرنخ راستِ اضافه؛ قطعی برق → هیچ سرنخی."""
         s = self.s
-        rng = random.Random(s.chat_id * 31 + s.day * 7 + len(s.clues))
+        rng = random.Random(self.salt * 31 + s.day * 7 + len(s.clues))
         if s.night_event.startswith("قطعی برق"):
             s.log.append("🕯️ برق رفت؛ صحنه‌ها تاریک ماند و امشب هیچ سرنخی جمع نشد.")
             return []

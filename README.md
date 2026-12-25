@@ -10,7 +10,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env      # بعد BOT_TOKEN و BOT_USERNAME و ADMIN_IDS را داخلش بگذار
-python -m pytest -q tests   # ۴۳۹ تست سبز
+python -m pytest -q tests   # ۴۴۳ تست سبز
 python run.py               # ربات بالا می‌آید
 ```
 لینوکس/مک: `source .venv/bin/activate` و `cp .env.example .env`.
@@ -34,7 +34,7 @@ run.py → karagah/telegram_app.py → karagah/bot.py (۷۵ اندپوینت)
                                         ├── ui.py / menus.py (کیبورد، دکمه‌ی هر فرمان، ایموجی)
                                         └── db.py      (SQLite — پنل ادمین)
 karagah/config.py ← .env
-tests/        ← ۴۳۹ تست سبز (v4 قواعد، v5 سرنخ، v6 صحنه، v7 جریان زنده، v8 QA، v10 کارتِ زنده، v11 گیم‌پلی)
+tests/        ← ۴۴۳ تست سبز (v4 قواعد، v5 سرنخ، v6 صحنه، v7 جریان زنده، v8 QA، v10 کارتِ زنده، v11 گیم‌پلی)
 playtest/     ← بازیکن‌های شبیه‌سازی + گزارش (REPORT.md)
 RULES.md      ← قوانین کامل؛ جدول سناریوها با تست با کد هم‌خوان می‌ماند
 ```

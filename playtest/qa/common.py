@@ -38,6 +38,7 @@ def fresh(path: str = ":memory:") -> None:
         d.clear()
     bot.RATE_LIMIT_ENABLED = False
     bot.REQUIRE_READY = False
+    bot.FIXED_SEEDS = True
 
 
 class timed:

@@ -73,9 +73,12 @@ class Telegram:
         engine._time = self.clock
         bot.RATE_LIMIT_ENABLED = True         # مثل main() در telegram_app
         bot.REQUIRE_READY = True
+        self._fixed = bot.FIXED_SEEDS
+        bot.FIXED_SEEDS = True                # بذرِ سناریو = بازیِ تکرارپذیر (playtest.live خاموشش می‌کند)
 
     def close(self) -> None:
         bot._time, engine._time = self._orig
+        bot.FIXED_SEEDS = self._fixed
         bot.RATE_LIMIT_ENABLED = False
         bot.REQUIRE_READY = False
 

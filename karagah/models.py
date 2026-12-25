@@ -164,6 +164,7 @@ class GameState:
     # ── نسخه ۱۱ ──
     ready_vote: List[int] = field(default_factory=list)      # «✋ آماده‌ی رای‌ام» در گفتگوی امروز
     last_votes: Dict[int, int] = field(default_factory=dict) # رای‌های آخرین رای‌گیریِ بسته‌شده (رای‌دهنده → هدف، ۰ = ممتنع)
+    salt: Optional[int] = None          # دانه‌ی تصادفیِ همین بازی؛ None = اسنپ‌شاتِ قدیمی (شناسه‌ی گروه)
 
     def alive_players(self) -> List[Player]:
         return [p for p in self.players.values() if p.in_game]
