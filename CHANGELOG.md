@@ -2,6 +2,10 @@
 
 Every version below is one commit. Each commit message has the full detail, and this file is the map. Test numbers are the full pytest suite at that commit.
 
+## Deploy: a refused key now prints its own fix
+- When the VPS refuses GitHub's key, the failed run ends with the exact line to paste on the server. It contains only the public half of the key.
+- `tests/test_deploy_refused_key.py` runs the workflow step against a server that refuses the key, checks that no private key line reaches the log, then runs the printed line and checks that it authorises that key.
+
 ## v11.3: every game now gets its own random deal
 - **Bug (serious):** the bot seeded each game with the group's chat id. In one group, the same join position always got the same role (for example, the second player to join was the killer in every game), with the same traits, night events and clues. Anyone who knew the chat id could also compute the roles from this public code.
 - **Fix:** `bot.new_seed` draws a secret random seed for every new game, blitz and rematch. Night events, clues, rumours, patrols and narrator lines follow the game's own `salt` instead of the chat id. Games already running when the bot updates carry on unchanged.
