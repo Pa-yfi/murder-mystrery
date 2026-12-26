@@ -4,6 +4,7 @@ Every version below is one commit. Each commit message has the full detail, and 
 
 ## Deploy: a refused key now prints its own fix
 - When the VPS refuses GitHub's key, the failed run ends with the exact line to paste on the server. It contains only the public half of the key.
+- It also prints a short server code and a line to paste on the server, which says whether `VPS_HOST` points at that server.
 - `tests/test_deploy_refused_key.py` runs the workflow step against a server that refuses the key, checks that no private key line reaches the log, then runs the printed line and checks that it authorises that key.
 
 ## v11.3: every game now gets its own random deal
