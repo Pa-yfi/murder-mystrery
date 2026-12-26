@@ -115,7 +115,7 @@ jobs:
                   # Which server answered? Three characters are enough to compare, and too few to look the server up.
                   code=$(awk '$3 {print $3; exit}' "$sshd/known_hosts" | sha256sum | cut -c1-3)
                   echo "Server code: $code. To check that VPS_HOST points at the server you mean, paste this line there:"
-                  echo "[ \"\$(cut -d' ' -f2 /etc/ssh/ssh_host_ed25519_key.pub | sha256sum | cut -c1-3)\" = $code ] && echo \"SAME SERVER: VPS_USER must be \$(whoami)\" || echo 'DIFFERENT SERVER: VPS_HOST is wrong'" ;;
+                  echo "f=/etc/ssh/ssh_host_ed25519_key.pub; if [ ! -r \$f ]; then echo 'NOT THE VPS: run this on the server itself'; elif [ \"\$(cut -d' ' -f2 \$f | sha256sum | cut -c1-3)\" = $code ]; then echo \"SAME SERVER: VPS_USER must be \$(whoami)\"; else echo 'DIFFERENT SERVER: VPS_HOST or VPS_PORT leads to another machine'; fi" ;;
                 *"timed out"*|*"refused"*|*"No route"*|*"resolve"*|*"closed"*|*"reset"*)
                   echo "::error::Could not reach SSH on the VPS (port $port). Check VPS_HOST / VPS_PORT, and that the server's firewall (ufw, fail2ban, or the provider's panel) allows SSH from anywhere: GitHub connects from changing addresses." ;;
                 *"Host key verification failed"*|*"REMOTE HOST IDENTIFICATION"*)

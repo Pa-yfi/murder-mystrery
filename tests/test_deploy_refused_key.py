@@ -51,7 +51,8 @@ def test_refused_key_prints_the_line_that_fixes_it(tmp_path):
 
     # کدِ سرور: روی همان سرور «SAME» و روی سرورِ دیگر «DIFFERENT»؛ خودِ هویتِ سرور در لاگِ عمومی نیاید
     assert host_pub.read_text().split()[1] not in out
-    check = next(x for x in out.splitlines() if x.startswith("[ "))
-    for pub, want in ((host_pub, "SAME SERVER"), (Path(f"{key}.pub"), "DIFFERENT SERVER")):
+    check = next(x for x in out.splitlines() if x.startswith("f=/etc/ssh"))
+    for pub, want in ((host_pub, "SAME SERVER"), (Path(f"{key}.pub"), "DIFFERENT SERVER"),
+                      (tmp_path / "missing", "NOT THE VPS")):
         cmd = check.replace("/etc/ssh/ssh_host_ed25519_key.pub", str(pub))
         assert subprocess.run(["bash", "-c", cmd], capture_output=True, text=True).stdout.startswith(want)
